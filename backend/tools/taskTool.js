@@ -100,7 +100,7 @@ export const taskTool = {
       const updated = await Task.findByIdAndUpdate(
         args.taskId,
         { status: args.status },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       );
       if (!updated) {
         return {

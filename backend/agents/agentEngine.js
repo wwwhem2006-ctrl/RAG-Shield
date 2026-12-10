@@ -346,7 +346,7 @@ export const resolveAgentApproval = async ({
         'pendingApproval.status': 'processing',
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!executionLog) {

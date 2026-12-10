@@ -70,7 +70,7 @@ export const updateTask = async (req, res, next) => {
     }
 
     const task = await Task.findByIdAndUpdate(id, updates, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     });
 

@@ -65,7 +65,7 @@ export const syncAgentTemplatesToDb = async () => {
             isActive: template.isActive,
           },
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       );
     }
   } catch (error) {
