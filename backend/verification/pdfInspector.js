@@ -36,12 +36,17 @@ const extractMetadataHeuristics = (pages, info = {}) => {
   const versionMatch = firstPagesText.match(
     /(?:Version|Ver\.?|Edition|Revision)\s*[:\-]?\s*([vV]?\d+(?:\.\d+){0,2})/i
   );
-  const docCodeMatch = firstPagesText.match(
-    /(?:Document\s*(?:ID|Code|No\.?)|Ref(?:erence)?\s*No\.?)\s*[:\-]\s*([A-Z0-9\-\/]{3,40})/i
-  );
+  const docCodeMatch =
+    firstPagesText.match(
+      /(?:Document\s*(?:ID|Code|No\.?)|Ref(?:erence)?\s*No\.?)\s*[:\-]\s*([A-Z0-9\-\/]{3,40})/i
+    ) || firstPagesText.match(/\b(NIST\s+SP\s+\d+[A-Za-z\-0-9]*)\b/);
   const pubDateMatch = firstPagesText.match(
     /(?:Publication\s*Date|Effective\s*Date|Published|Date)\s*[:\-]\s*([A-Za-z0-9,\-\/\s]{4,32})/i
   );
+  const nistPublisherDetected =
+    /\bNIST\s+Special\s+Publication\b|\bNational\s+Institute\s+of\s+Standards\s+and\s+Technology\b/i.test(
+      firstPagesText
+    );
 
   const rawTitle = info?.Title ? String(info.Title).trim() : '';
   const inferredTitle =
@@ -53,6 +58,7 @@ const extractMetadataHeuristics = (pages, info = {}) => {
     title: inferredTitle,
     claimedPublisher:
       publisherMatch?.[1]?.trim() ||
+      (nistPublisherDetected ? 'National Institute of Standards and Technology (NIST)' : '') ||
       (info?.Author ? String(info.Author).trim() : '') ||
       (info?.Creator ? String(info.Creator).trim() : ''),
     author: info?.Author ? String(info.Author).trim() : '',

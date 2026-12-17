@@ -43,6 +43,7 @@ export const answerWithRag = async ({
   question,
   history = [],
   topK,
+  minScore,
   documentIds = [],
   ownerId = 'workspace-admin',
   allowUntrusted = false,
@@ -53,6 +54,7 @@ export const answerWithRag = async ({
   const targetLang = resolveResponseLanguage(language, question);
   const retrieval = await retrieveRelevantContext(question, {
     topK,
+    minScore,
     documentIds,
     ownerId,
     allowUntrusted: allowUntrusted || (Array.isArray(documentIds) && documentIds.length > 0),

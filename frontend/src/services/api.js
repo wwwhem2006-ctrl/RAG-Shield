@@ -116,5 +116,16 @@ export const api = {
   // HackNorth Evaluation
   listEvaluationRuns: () => apiClient.get('/evaluation'),
   runEvaluation: (useLiveGemini = false) =>
-    apiClient.post('/evaluation/run', { useLiveGemini }),
+    apiClient.post('/evaluation/run', { useLiveGemini }, { timeout: 300000 }),
+  downloadEvaluationReport: async (runId, format = 'json') => {
+    const token = sessionStorage.getItem(ACCESS_KEY_STORAGE);
+    const response = await axios.get(
+      `${API_BASE_URL}/evaluation/${runId}/report?format=${encodeURIComponent(format)}`,
+      {
+        responseType: 'blob',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }
+    );
+    return response.data;
+  },
 };

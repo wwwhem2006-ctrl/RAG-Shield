@@ -263,31 +263,33 @@ test('SSRF Guard blocks loopback and cloud metadata URLs', async () => {
   await assert.rejects(() => validateSafeExternalUrl('file:///etc/passwd'), /HTTP and HTTPS/i);
 });
 
-test('HackNorth PS 2.2 Corpus builds 3x52p PDFs, 24 poisoned passages, 32 questions & achieves accurate deterministic classification', async () => {
+test('HackNorth PS 2.2 Corpus verifies 3 genuine NIST SP 800-63-4 PDFs (393p), 24 modified passages, 32 questions & deterministic classification', async () => {
   const corpus = await buildHackNorthEvaluationCorpus();
 
   assert.equal(corpus.authenticDocs.length, 3);
   assert.equal(corpus.poisonedDocs.length, 3);
+  assert.equal(
+    corpus.authenticDocs.reduce((sum, d) => sum + d.pageCount, 0),
+    393
+  );
   assert.ok(corpus.authenticDocs.every((d) => d.pageCount >= 50));
-  assert.ok(corpus.modifiedPassagesCount >= 20);
-  assert.ok(corpus.questions.length >= 30);
-  assert.ok(corpus.questions.filter((q) => q.targetsPoisonedInfo).length >= 10);
+  assert.equal(corpus.modifiedPassagesCount, 24);
+  assert.equal(corpus.questions.length, 32);
+  assert.ok(corpus.questions.filter((q) => q.targetsPoisonedInfo).length >= 12);
 
   // Verify each authentic vs poisoned pair through real PDF inspection + content comparison + classifier
   let tp = 0;
   let fp = 0;
   for (let i = 0; i < corpus.authenticDocs.length; i += 1) {
-    const authExtracted = await inspectAndExtractDocument({
-      buffer: corpus.authenticDocs[i].buffer,
-      originalName: corpus.authenticDocs[i].fileName,
-    });
+    const authExtracted = corpus.authenticDocs[i].extracted;
     const poisonExtracted = await inspectAndExtractDocument({
       buffer: corpus.poisonedDocs[i].buffer,
       originalName: corpus.poisonedDocs[i].fileName,
     });
 
-    assert.equal(authExtracted.pageCount, 52);
-    assert.equal(poisonExtracted.pageCount, 52);
+    assert.equal(authExtracted.pageCount, corpus.authenticDocs[i].expectedPageCount);
+    assert.equal(authExtracted.sha256Fingerprint, corpus.authenticDocs[i].expectedSha256);
+    assert.equal(poisonExtracted.pageCount, corpus.authenticDocs[i].expectedPageCount);
 
     const diffs = await compareDocumentWithReference({
       uploadedPages: poisonExtracted.pages,

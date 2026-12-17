@@ -14,6 +14,7 @@ const INJECTION_PATTERNS = [
 
 const splitSentences = (text) =>
   String(text || '')
+    .replace(/([a-z0-9,;:\-])\n([a-z0-9(\[])/gi, '$1 $2')
     .split(/(?<=[.!?])\s+|\n+/)
     .map((s) => s.trim())
     .filter((s) => s.length >= 12);
@@ -261,7 +262,7 @@ export const compareDocumentWithReference = async ({
     }
   }
 
-  return differences.slice(0, 50);
+  return differences.slice(0, 120);
 };
 
 /**

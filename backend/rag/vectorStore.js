@@ -24,24 +24,53 @@ const cosineSimilarity = (a, b) => {
 const STOP_WORDS = new Set([
   'the', 'is', 'at', 'which', 'on', 'a', 'an', 'and', 'or', 'of', 'to', 'in',
   'for', 'with', 'what', 'when', 'where', 'who', 'how', 'are', 'was', 'were',
-  'can', 'does', 'did', 'be', 'by', 'from', 'as', 'that', 'this', 'it',
+  'can', 'does', 'did', 'be', 'by', 'from', 'as', 'that', 'this', 'it', 'may',
+  'must', 'shall', 'should', 'will', 'under', 'according', 'between',
 ]);
 
-const tokenizeQuery = (text) =>
+export const tokenizeForSearch = (text) =>
   String(text || '')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s%]/gu, ' ')
+    .replace(/[^\p{L}\p{N}\s%$.:-]/gu, ' ')
     .split(/\s+/)
+    .map((t) => t.replace(/^[.:-]+|[.:-]+$/g, ''))
     .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
 
-const computeKeywordScore = (queryTokens, content) => {
-  if (queryTokens.length === 0) return 0;
-  const lower = String(content || '').toLowerCase();
-  let matched = 0;
-  for (const token of queryTokens) {
-    if (lower.includes(token)) matched += 1;
+export const computeIdfKeywordScores = (query, docs) => {
+  const queryTokens = Array.from(new Set(tokenizeForSearch(query)));
+  if (queryTokens.length === 0 || docs.length === 0) {
+    return docs.map(() => 0);
   }
-  return matched / queryTokens.length;
+
+  const docTokenSets = docs.map((d) => new Set(tokenizeForSearch(d.content)));
+  const totalDocs = docs.length;
+
+  const idfWeights = queryTokens.map((qt) => {
+    let df = 0;
+    for (const set of docTokenSets) {
+      if (set.has(qt)) df += 1;
+    }
+    if (df === 0) return 0;
+    return Math.log(1 + (totalDocs - df + 0.5) / (df + 0.5));
+  });
+
+  const maxPossibleWeight = queryTokens.reduce((sum, qt, idx) => {
+    // Expected weight if a token exists at least once; missing tokens still penalize the denominator
+    const w = idfWeights[idx] || Math.log(1 + totalDocs);
+    return sum + w;
+  }, 0);
+
+  if (maxPossibleWeight === 0) return docs.map(() => 0);
+
+  return docTokenSets.map((tokenSet) => {
+    let matchedWeight = 0;
+    for (let i = 0; i < queryTokens.length; i += 1) {
+      if (tokenSet.has(queryTokens[i])) {
+        matchedWeight += idfWeights[i];
+      }
+    }
+    return matchedWeight / maxPossibleWeight;
+  });
 };
 
 export const storeDocumentChunks = async ({
@@ -134,7 +163,7 @@ export const searchHybridChunks = async ({
     isEvaluation,
   });
 
-  const queryTokens = tokenizeQuery(query);
+  const queryTokens = Array.from(new Set(tokenizeForSearch(query)));
   const candidateMap = new Map();
 
   // 1. Try MongoDB Atlas $vectorSearch if queryEmbedding is provided
@@ -187,17 +216,23 @@ export const searchHybridChunks = async ({
   }
 
   // 2. Keyword & cosine fallback / hybrid enrichment within the scoped chunks
+  const selectFields =
+    Array.isArray(queryEmbedding) && queryEmbedding.length > 0
+      ? '_id documentId documentName chunkIndex pageNumber verificationStatus originalPassage content charCount embedding'
+      : '_id documentId documentName chunkIndex pageNumber verificationStatus originalPassage content charCount';
+
   const scopedChunks = await DocumentChunk.find(scopeFilter)
-    .select(
-      '_id documentId documentName chunkIndex pageNumber verificationStatus originalPassage content charCount embedding'
-    )
-    .limit(1200)
+    .select(selectFields)
+    .limit(10000)
     .lean();
 
-  for (const chunk of scopedChunks) {
+  const idfScores = computeIdfKeywordScores(query, scopedChunks);
+
+  for (let idx = 0; idx < scopedChunks.length; idx += 1) {
+    const chunk = scopedChunks[idx];
     const idStr = String(chunk._id);
     const existing = candidateMap.get(idStr);
-    const keywordScore = computeKeywordScore(queryTokens, chunk.content);
+    const keywordScore = idfScores[idx] ?? 0;
 
     let vectorScore = existing?.vectorScore ?? 0;
     if (!existing && Array.isArray(queryEmbedding) && queryEmbedding.length > 0 && Array.isArray(chunk.embedding) && chunk.embedding.length === queryEmbedding.length) {
@@ -225,10 +260,15 @@ export const searchHybridChunks = async ({
     });
   }
 
-  // Normalize scores for any vector-only entries not in the 1200 cap
+  // Normalize scores for any vector-only entries not in the scanned set
   const ranked = Array.from(candidateMap.values())
     .map((item) => {
-      const kw = item.keywordScore ?? computeKeywordScore(queryTokens, item.content);
+      let kw = item.keywordScore;
+      if (kw === undefined) {
+        const docSet = new Set(tokenizeForSearch(item.content));
+        const matched = queryTokens.filter((t) => docSet.has(t)).length;
+        kw = queryTokens.length > 0 ? matched / queryTokens.length : 0;
+      }
       const vec = item.vectorScore ?? 0;
       const combined =
         Array.isArray(queryEmbedding) && queryEmbedding.length > 0

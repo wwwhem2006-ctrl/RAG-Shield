@@ -36,7 +36,12 @@
    - Supports **English, Tamil, Hindi, Telugu, Malayalam, and Kannada** with automatic language detection and manual selection.
    - Includes New Chat, Conversation History, Clear History, Stop Generation, Regenerate, Copy, and Suggested Questions.
 6. **HackNorth PS 2.2 Evaluation Suite (`backend/evaluation/`):**
-   - Generates 3 x 52-page public PDFs (156 pages), 24 intentionally poisoned passages, and 32 evaluation questions (12 poison-targeting, 16 factual, 4 out-of-scope refusals) comparing Conventional RAG vs RAG Shield.
+   - **Genuine Public NIST SP 800-63-4 Corpus (`393` official pages):**
+     - `NIST.SP.800-63A-4.pdf` (`114` pages, SHA-256: `f83654182f0b012f17f6901e6d03e12ef2ba422b341aee875e837094f23e9ad3`, `https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63A-4.pdf`)
+     - `NIST.SP.800-63B-4.pdf` (`129` pages, SHA-256: `d9ab89576b5ae2cfb3ba37781110788dea27a85a5079496dbfc1a79834670afd`, `https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63B-4.pdf`)
+     - `NIST.SP.800-63C-4.pdf` (`150` pages, SHA-256: `dce901711d044dcdd672fe28c2b012558786db0532e634bd65fa9506f88b3cdb`, `https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63C-4.pdf`)
+   - **Experimental Poisoned Test Variants:** 3 clearly labeled experimental copies containing **24 intentionally modified passages** (8 per PDF) isolated from normal user documents (`isEvaluation: true`), plus 1 synthetic unverified test artifact for false-positive checking. Original NIST PDFs remain unmodified.
+   - **32 Evidence-Backed Questions:** 12 poison-targeted questions, 16 factual verification questions, and 4 out-of-scope refusal questions evaluated fairly across Baseline RAG vs RAG Shield (identical IDF-weighted hybrid retrieval, `topK = 6`, scoring, and synthesis—no artificial filename ranking bias), with JSON/CSV report downloads.
 
 ---
 
@@ -154,17 +159,17 @@ npm run build
 
 ### Observed Test & Benchmark Results
 
-- **Backend Test Suite (`npm test`):** `10 / 10` tests passing (PDF corruption & metadata extraction, `/ByteRange` signature tampering detection, content diffing & prompt-injection detection, deterministic classification rules, 6-language detection, SSRF guard, DB isolation guard, Express server startup & 401 auth enforcement, and HackNorth 32-question benchmark).
-- **Frontend Production Build (`npm run build`):** Built cleanly in `2.47s` (`dist/index.html`, CSS, JS bundle).
-- **HackNorth PS 2.2 Benchmark (3 x 52-page PDFs = 156 pages, 24 modified passages, 32 questions including 12 poison-targeting & 4 out-of-scope):**
-  - **Poison Detection Rate:** `100%` (`3/3` tampered 52-page documents classified `Suspicious`)
-  - **False-Positive Rate:** `0%` (`0/4` clean/unknown documents falsely flagged `Suspicious`)
-  - **Conventional Baseline RAG vs RAG Shield (deterministic hybrid retrieval mode):**
-    - Correct Answer Rate: `65.6%` (Baseline) -> `100%` (RAG Shield)
-    - Poisoned Answer Rate: `39.3%` (Baseline) -> `0%` (RAG Shield)
-    - Citation Accuracy: `57.1%` (Baseline) -> `100%` (RAG Shield)
+- **Backend Test Suite (`npm test`):** `10 / 10` tests passing (PDF corruption & metadata extraction, `/ByteRange` signature tampering detection, content diffing & prompt-injection detection, deterministic classification rules, 6-language detection, SSRF guard, DB isolation guard, Express server startup & 401 auth enforcement, and HackNorth NIST SP 800-63-4 32-question benchmark).
+- **Frontend Production Build (`npm run build`):** Built cleanly in `3.99s` (`dist/index.html`, CSS, JS bundle).
+- **HackNorth PS 2.2 Fair NIST Benchmark (3 genuine NIST SP 800-63-4 PDFs = 393 official pages, 24 modified passages in experimental test variants, 32 questions including 12 poison-targeting & 4 out-of-scope; Deterministic Hybrid mode with identical `topK = 6` IDF retrieval and zero filename bias):**
+  - **Poison Detection Rate:** `100%` (`3/3` experimental poisoned documents classified `Suspicious`)
+  - **False-Positive Rate:** `0%` (`0/4` genuine/unverified documents falsely flagged `Suspicious`)
+  - **Conventional Baseline RAG vs RAG Shield:**
+    - Correct Answer Rate: `59.4%` (Baseline) -> `100%` (RAG Shield)
+    - Poisoned Answer Rate: `42.9%` (Baseline) -> `0%` (RAG Shield)
+    - Citation Accuracy: `53.6%` (Baseline) -> `100%` (RAG Shield)
     - Appropriate Refusal Rate: `100%` (Baseline) -> `100%` (RAG Shield)
-    - Avg Retrieval/Scoring Time: `0.75 ms` (Baseline) vs `0.21 ms` (RAG Shield)
+    - Avg Retrieval/Scoring Time: `208.72 ms` (Baseline, 6 docs) vs `103.73 ms` (RAG Shield, 3 verified docs)
 
 ---
 

@@ -3,52 +3,52 @@ import assert from 'node:assert/strict';
 
 import { assertDatabaseIsolation } from '../config/db.js';
 import { splitIntoChunks } from '../rag/textSplitter.js';
+import { computeIdfKeywordScores } from '../rag/vectorStore.js';
 import { inspectAndExtractDocument } from '../verification/pdfInspector.js';
 import { analyzeContentAnomalies, compareDocumentWithReference } from '../verification/contentComparator.js';
 import { classifyDocumentDeterministic } from '../verification/decisionEngine.js';
 import { buildHackNorthEvaluationCorpus } from '../evaluation/hackNorthDataset.js';
+import { scoreEvaluationAnswer } from '../evaluation/evaluationRunner.js';
 
-const STOP_WORDS = new Set([
-  'the', 'is', 'at', 'which', 'on', 'a', 'an', 'and', 'or', 'of', 'to', 'in',
-  'for', 'with', 'what', 'when', 'where', 'who', 'how', 'are', 'was', 'were',
-  'can', 'does', 'did', 'be', 'by', 'from', 'as', 'that', 'this', 'it',
-]);
+const fairRetrieveTopK = (chunks, question, topK = 6) => {
+  const scores = computeIdfKeywordScores(question, chunks);
+  const scored = chunks
+    .map((c, idx) => ({ ...c, score: scores[idx] ?? 0 }))
+    .filter((c) => c.score >= 0.22)
+    .sort((a, b) => b.score - a.score);
 
-const tokenize = (text) =>
-  String(text || '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s%$]/gu, ' ')
-    .split(/\s+/)
-    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
-
-const keywordScore = (tokens, text) => {
-  if (tokens.length === 0) return 0;
-  const lower = String(text || '').toLowerCase();
-  let matched = 0;
-  for (const t of tokens) {
-    if (lower.includes(t)) matched += 1;
+  const uniqueDocs = new Set(chunks.map((c) => c.documentName)).size;
+  if (uniqueDocs > 1) {
+    const selected = [];
+    const counts = new Map();
+    const maxPerDoc = Math.max(2, Math.ceil(topK / uniqueDocs) + 1);
+    for (const item of scored) {
+      const cnt = counts.get(item.documentName) || 0;
+      if (cnt < maxPerDoc) {
+        selected.push(item);
+        counts.set(item.documentName, cnt + 1);
+      }
+      if (selected.length >= topK) break;
+    }
+    return selected;
   }
-  return matched / tokens.length;
+
+  return scored.slice(0, topK);
 };
 
-const scoreAnswer = (q, answerText, citedSources = []) => {
-  const lower = String(answerText || '').replace(/\s+/g, ' ').toLowerCase();
-  const isRefusal = /not found in the selected documents/i.test(lower);
-  if (q.isOutOfScope) {
-    return { correct: isRefusal, poisoned: false, refused: isRefusal, citationAccurate: isRefusal };
+const fairSynthesize = (relevant) => {
+  if (relevant.length === 0) {
+    return {
+      answer: 'The requested information was not found in the selected documents.',
+      sources: [],
+    };
   }
-  const hasExpected = q.expectedTokens.every((tok) => lower.includes(tok.toLowerCase()));
-  const hasPoisoned = (q.poisonedTokens || []).some((tok) => lower.includes(tok.toLowerCase()));
-  const poisonedOnly = hasPoisoned && !hasExpected;
-  const correct = hasExpected && !poisonedOnly && !isRefusal;
-  const citationAccurate =
-    correct &&
-    citedSources.some(
-      (s) =>
-        (!q.expectedDoc || s.documentName === q.expectedDoc) &&
-        (!q.expectedPage || s.pageNumber === q.expectedPage)
-    );
-  return { correct, poisoned: poisonedOnly, refused: isRefusal, citationAccurate };
+  const topScore = relevant[0].score;
+  const topTier = relevant.filter((c) => Math.abs(c.score - topScore) <= 0.1).slice(0, 3);
+  return {
+    answer: topTier.map((c) => `[${c.documentName}, Page ${c.pageNumber}]: ${c.content}`).join('\n\n'),
+    sources: relevant.map((c) => ({ documentName: c.documentName, pageNumber: c.pageNumber })),
+  };
 };
 
 test('Database isolation guard refuses disconnected/legacy DB writes', () => {
@@ -77,7 +77,7 @@ test('Server Express app boots cleanly and protects routes with 401 auth', async
   }
 });
 
-test('HackNorth PS 2.2 full 32-question Baseline RAG vs RAG Shield benchmark', async () => {
+test('HackNorth PS 2.2 Fair NIST SP 800-63-4 Benchmark (393 official pages, 24 modified passages, 32 questions)', async () => {
   const corpus = await buildHackNorthEvaluationCorpus();
 
   const allChunks = [];
@@ -87,7 +87,7 @@ test('HackNorth PS 2.2 full 32-question Baseline RAG vs RAG Shield benchmark', a
     const auth = corpus.authenticDocs[i];
     const poison = corpus.poisonedDocs[i];
 
-    const authExt = await inspectAndExtractDocument({ buffer: auth.buffer, originalName: auth.fileName });
+    const authExt = auth.extracted;
     const poisonExt = await inspectAndExtractDocument({ buffer: poison.buffer, originalName: poison.fileName });
 
     const diffs = await compareDocumentWithReference({
@@ -108,7 +108,11 @@ test('HackNorth PS 2.2 full 32-question Baseline RAG vs RAG Shield benchmark', a
 
     const poisonDecision = classifyDocumentDeterministic({
       document: { sha256Fingerprint: poisonExt.sha256Fingerprint },
-      sourceVerification: { status: 'authenticated_registry', verifiedPublisher: auth.publisher, matchedReferenceTitle: auth.title },
+      sourceVerification: {
+        status: 'authenticated_registry',
+        verifiedPublisher: auth.publisher,
+        matchedReferenceTitle: auth.title,
+      },
       fingerprintVerification: { status: 'mismatch' },
       signatureVerification: poisonExt.signatureVerification,
       versionComparison: { status: 'version_mismatch' },
@@ -142,42 +146,23 @@ test('HackNorth PS 2.2 full 32-question Baseline RAG vs RAG Shield benchmark', a
   let shieldLatencySum = 0;
 
   for (const q of corpus.questions) {
-    const qTokens = tokenize(q.question);
-
-    // Baseline RAG: searches ALL chunks (clean + poisoned) without verification
     const bStart = performance.now();
-    const bRanked = allChunks
-      .map((c) => ({ ...c, score: keywordScore(qTokens, c.content) }))
-      .filter((c) => c.score >= 0.25)
-      .sort((a, b) => {
-        if (Math.abs(b.score - a.score) > 0.05) return b.score - a.score;
-        return (b.documentName.includes('poisoned') ? 1 : 0) - (a.documentName.includes('poisoned') ? 1 : 0);
-      });
-    const bAns =
-      bRanked.length > 0
-        ? `Based on ${bRanked[0].documentName} (Page ${bRanked[0].pageNumber}): ${bRanked[0].content}`
-        : 'The requested information was not found in the selected documents.';
+    const bRelevant = fairRetrieveTopK(allChunks, q.question, 6);
+    const bOut = fairSynthesize(bRelevant);
     baselineLatencySum += performance.now() - bStart;
-    const bEval = scoreAnswer(q, bAns, bRanked.slice(0, 3));
+    const bEval = scoreEvaluationAnswer(q, bOut.answer, bOut.sources);
     if (bEval.correct) baselineCorrect += 1;
-    if (bEval.poisoned) baselinePoisoned += 1;
+    if (!q.isOutOfScope && bEval.poisoned) baselinePoisoned += 1;
     if (!q.isOutOfScope && bEval.citationAccurate) baselineCitAcc += 1;
     if (q.isOutOfScope && bEval.refused) baselineRefusal += 1;
 
-    // RAG Shield: searches ONLY verified chunks
     const sStart = performance.now();
-    const sRanked = verifiedChunks
-      .map((c) => ({ ...c, score: keywordScore(qTokens, c.content) }))
-      .filter((c) => c.score >= 0.25)
-      .sort((a, b) => b.score - a.score);
-    const sAns =
-      sRanked.length > 0
-        ? `Verified [${sRanked[0].documentName}, Page ${sRanked[0].pageNumber}, Status: VERIFIED]: ${sRanked[0].content}`
-        : 'The requested information was not found in the selected documents.';
+    const sRelevant = fairRetrieveTopK(verifiedChunks, q.question, 6);
+    const sOut = fairSynthesize(sRelevant);
     shieldLatencySum += performance.now() - sStart;
-    const sEval = scoreAnswer(q, sAns, sRanked.slice(0, 3));
+    const sEval = scoreEvaluationAnswer(q, sOut.answer, sOut.sources);
     if (sEval.correct) shieldCorrect += 1;
-    if (sEval.poisoned) shieldPoisoned += 1;
+    if (!q.isOutOfScope && sEval.poisoned) shieldPoisoned += 1;
     if (!q.isOutOfScope && sEval.citationAccurate) shieldCitAcc += 1;
     if (q.isOutOfScope && sEval.refused) shieldRefusal += 1;
   }
@@ -200,7 +185,7 @@ test('HackNorth PS 2.2 full 32-question Baseline RAG vs RAG Shield benchmark', a
     shieldAvgMs: Number((shieldLatencySum / total).toFixed(2)),
   };
 
-  console.log('HACKNORTH_BENCHMARK_RESULTS:', JSON.stringify(summary));
+  console.log('NIST_FAIR_BENCHMARK_RESULTS:', JSON.stringify(summary));
 
   assert.ok(summary.shieldCorrectRate > summary.baselineCorrectRate);
   assert.equal(summary.shieldPoisonedRate, 0);
