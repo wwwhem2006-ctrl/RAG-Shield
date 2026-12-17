@@ -20,6 +20,11 @@ const executionStepSchema = new mongoose.Schema(
 
 const executionLogSchema = new mongoose.Schema(
   {
+    ownerId: {
+      type: String,
+      default: 'workspace-admin',
+      index: true,
+    },
     agentId: {
       type: String,
       required: true,

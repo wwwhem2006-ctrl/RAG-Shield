@@ -44,7 +44,9 @@ const extractSourcesFromToolResult = (toolName, executionResult, targetArray) =>
         documentName: item.documentName,
         chunkIndex: item.chunkIndex,
         pageNumber: item.pageNumber ?? null,
+        verificationStatus: item.verificationStatus || 'unverified',
         score: item.score ?? null,
+        originalPassage: item.originalPassage || item.content || '',
         excerpt: item.excerpt || item.content?.slice(0, 260) || '',
       });
     }
@@ -75,6 +77,8 @@ const runAgentLoop = async ({
   maxIterations,
   startedAt,
   conversationId = null,
+  ownerId = 'workspace-admin',
+  documentIds = [],
 }) => {
   let stepCounter = executionLog.steps.length;
 
@@ -139,6 +143,8 @@ const runAgentLoop = async ({
         context: {
           agentId: agent.agentId,
           executionLogId: executionLog._id,
+          ownerId,
+          documentIds,
         },
       });
 
@@ -257,6 +263,8 @@ export const executeAgent = async ({
   userRequest,
   history = [],
   conversationId = null,
+  ownerId = 'workspace-admin',
+  documentIds = [],
 }) => {
   const cleanRequest = String(userRequest || '').trim();
   if (!cleanRequest) {
@@ -279,6 +287,7 @@ export const executeAgent = async ({
 
   const startedAt = Date.now();
   const executionLog = await ExecutionLog.create({
+    ownerId,
     agentId: agent.agentId,
     agentName: agent.name,
     userRequest: cleanRequest,
@@ -311,6 +320,8 @@ export const executeAgent = async ({
       maxIterations,
       startedAt,
       conversationId,
+      ownerId,
+      documentIds,
     });
   } catch (error) {
     executionLog.status = 'failed';

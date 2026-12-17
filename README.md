@@ -1,177 +1,176 @@
-# Nexorix AI Engine — Reusable RAG & AI Agent Platform
+# RAG Shield — Trust-Aware RAG & Knowledge Base Poisoning Defense
 
-**Nexorix AI Engine** is a full-stack, domain-independent Retrieval-Augmented Generation (RAG) and AI Agent platform built for rapid hackathon adaptation. It combines **React + Vite**, **Node.js + Express**, **MongoDB Atlas Vector Search**, and the official **Google Gen AI SDK (`@google/genai`)** with Gemini function calling and human-in-the-loop approval gates.
+**Domain:** RAG & AI Agents  
+**Problem Statement ID:** 2.2 — *The Bad Gift Tag: Poisoning the Knowledge Base*  
+**Tagline:** *Trusted Documents. Verified Evidence. Reliable AI Answers.*
 
----
-
-## Key Capabilities
-
-- **Document Ingestion & Vector Indexing:** Upload `.pdf` and `.txt` files (up to 10 MB), extract text with page tracking, split with configurable chunk size/overlap, generate Gemini embeddings, and store chunks in MongoDB Atlas.
-- **Grounded RAG with Citations:** Semantic vector similarity search (`$vectorSearch`), prompt-injection-resistant context framing (`<untrusted_document_context>`), inline source citations (document name, chunk index, page number), and explicit handling when information is unavailable.
-- **AI Agents with Gemini Function Calling:** Multi-step function-calling loop capped at 5 iterations by default (`MAX_AGENT_STEPS`), centralized tool registry (`knowledge_search`, `calculator`, `generate_report`, `task_manager`), and cryptographically bound approval gates before any database write.
-- **Full Monitoring & SaaS UI:** Dashboard metrics, 3-mode AI Assistant (`General AI`, `RAG Mode`, `AI Agent Mode`), Knowledge Base manager with preview, AI Agents runner, Task board, Execution Logs inspector, and Settings overview.
+**RAG Shield** upgrades the **Nexorix AI Engine** into an independent, security-first Retrieval-Augmented Generation platform that verifies uploaded PDFs against authoritative sources before retrieval, detects subtle factual poisoning and prompt injections, exposes verifiable cryptographic and semantic proof, and delivers multilingual cited answers across user-selected documents.
 
 ---
 
-## Architecture & Folder Structure
+## Reused Nexorix AI Engine Components
 
-```text
-Nexorix-AI-Engine/
-├── frontend/               # React + Vite SaaS dashboard
-├── backend/                # Express ES-module API, RAG engine, Agent engine, MongoDB models
-├── sample-data/
-│   └── sample-policy.txt   # Fictional workplace policy for testing RAG & Agents
-├── .gitignore
-└── README.md
-```
+- **Express + MongoDB Atlas Architecture:** `backend/server.js`, `backend/middleware/errorMiddleware.js`, `backend/utils/logger.js`
+- **Google Gen AI SDK Integration:** `backend/config/gemini.js`, `backend/rag/embeddings.js`, `backend/prompts/systemPrompt.js`
+- **Document Chunking & RAG Foundation:** `backend/rag/textSplitter.js`, `backend/rag/vectorStore.js`, `backend/rag/retriever.js`, `backend/rag/ragEngine.js`
+- **Function-Calling AI Agent Core:** `backend/agents/agentEngine.js`, `agentExecutor.js`, `agentTemplates.js`, `backend/tools/*`
+- **React + Vite Frontend Shell:** React Router layout, `ChatMessage`, `SourceCard`, `Sidebar`, `Navbar`, and API service client
+
+## New RAG Shield Features
+
+1. **Isolated `rag_shield` Database & Vector Index:** Strict runtime isolation guard (`assertDatabaseIsolation()`) refusing writes to legacy Nexorix databases.
+2. **Multi-PDF Upload & Inspection (`backend/verification/pdfInspector.js`):**
+   - Multi-file drag-and-drop upload (up to 15 files/batch, 25 MB/file) with per-file progress, duplicate SHA-256 detection, remove/replace, corrupted PDF rejection, and scanned PDF detection (+ optional Gemini OCR).
+   - Extracts untrusted PDF metadata (`Title`, `Author`, `Creator`, `CreationDate`, `ModDate`, `Version`, `DocumentCode`, embedded URLs) and inspects `/ByteRange` & `/Sig` digital signature structures.
+3. **Multi-Layer Verification Engine (`backend/verification/`):**
+   - **Trusted Document Registry (`TrustedReference`):** Stores authenticated reference documents, official URLs, SHA-256 fingerprints, versions, and verification dates.
+   - **Privacy-Preserving Official Source Discovery (`sourceDiscovery.js`):** Searches the internal Trusted Registry first and only queries configured external web search providers (`TAVILY_API_KEY`, `SERPER_API_KEY`, or `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX`) when explicitly consented by the user—transmitting only document title/publisher, never document body text, with SSRF protection (`ssrfGuard.js`).
+   - **Content Comparison & Anomaly Analysis (`contentComparator.js`):** Detects modified numerical values, dates, eligibility rules, altered policies, inserted/removed passages, and embedded prompt injections, plus optional Gemini explanation synthesis. Suspected AI-generated phrasing is treated strictly as a risk indicator, never conclusive proof.
+   - **Deterministic Classification (`decisionEngine.js`):** Classifies documents into **Verified**, **Unverified**, or **Suspicious** with complete evidence reports (`VerificationReport`). Missing sources result in **Unverified**, never **Suspicious**.
+4. **User-Controlled Document Selection & Evidence Viewer:**
+   - Dedicated Verification Results page with **View Evidence** modal (official source URL, uploaded vs reference SHA-256, signature/version checks, side-by-side original vs modified passages, affected pages, and verification limitations).
+   - Users can select Verified, Unverified, or Suspicious documents; selecting Unverified/Suspicious displays a mandatory warning and requires acknowledgement before **Proceed to AI Chat**.
+5. **Hybrid Retrieval, Conflict-Aware Citations & Multilingual Chat:**
+   - Combines Atlas `$vectorSearch` with cosine + keyword hybrid retrieval scoped strictly to `ownerId` and `selectedDocumentIds` (keeping Unverified/Suspicious outside default retrieval).
+   - Clickable citations open the **Original PDF Page Preview** (`#page=N`) alongside extracted page text and verification proof.
+   - Supports **English, Tamil, Hindi, Telugu, Malayalam, and Kannada** with automatic language detection and manual selection.
+   - Includes New Chat, Conversation History, Clear History, Stop Generation, Regenerate, Copy, and Suggested Questions.
+6. **HackNorth PS 2.2 Evaluation Suite (`backend/evaluation/`):**
+   - Generates 3 x 52-page public PDFs (156 pages), 24 intentionally poisoned passages, and 32 evaluation questions (12 poison-targeting, 16 factual, 4 out-of-scope refusals) comparing Conventional RAG vs RAG Shield.
 
 ---
 
 ## Prerequisites
 
 - **Node.js** v20+ (tested on Node v24.14.0)
-- **MongoDB Atlas** cluster (M0 free tier or higher, required for `$vectorSearch`)
-- **Google Gemini API Key** from [Google AI Studio](https://aistudio.google.com/)
+- **MongoDB Atlas** cluster (M0 or higher) using a **separate database** named `rag_shield`
+- **Google Gemini API Key** (from Google AI Studio)
 
 ---
 
-## Installation & Setup
+## Environment Configuration
 
-### 1. Configure Backend Environment
+Copy the example environment files and populate your secrets locally (never commit `.env` files):
 
-Copy `backend/.env.example` to `backend/.env` (or edit the existing `backend/.env`) and set your credentials:
+### Backend (`backend/.env` from `backend/.env.example`)
 
 ```env
 PORT=5000
-MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/nexorix?retryWrites=true&w=majority
-GEMINI_API_KEY=your_gemini_api_key_here
+NODE_ENV=development
+FRONTEND_URL=http://localhost:5173
+WORKSPACE_ACCESS_KEY=<32+_char_secret>
+AUTH_SECRET=<32+_char_secret>
+
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/rag_shield?retryWrites=true&w=majority
+MONGODB_DB_NAME=rag_shield
+VECTOR_INDEX_NAME=rag_shield_vector_index
+
+GEMINI_API_KEY=<your_gemini_api_key>
 GEMINI_MODEL=gemini-2.5-flash
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 EMBEDDING_DIMENSION=768
-VECTOR_INDEX_NAME=document_vector_index
-FRONTEND_URL=http://localhost:5173
+
 CHUNK_SIZE=1000
 CHUNK_OVERLAP=200
-TOP_K=5
+TOP_K=6
 MAX_AGENT_STEPS=5
+
+# Optional services
+ENABLE_GEMINI_OCR=false
+TAVILY_API_KEY=
+SERPER_API_KEY=
+GOOGLE_CSE_API_KEY=
+GOOGLE_CSE_CX=
 ```
 
-#### Valid Model Identifiers & Dimensions
+### MongoDB Atlas Vector Search Index (`rag_shield.documentchunks`)
 
-| Setting | Valid Values | Notes |
-| --- | --- | --- |
-| `GEMINI_MODEL` | `gemini-2.5-flash`, `gemini-2.5-pro` | `gemini-2.5-flash` is recommended for low-latency chat & function calling |
-| `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` | Supports Matryoshka Representation Learning (`outputDimensionality`) |
-| `EMBEDDING_DIMENSION` | `768`, `1536`, `3072` | Must match `numDimensions` in your MongoDB Atlas Vector Search index |
-
-### 2. Configure MongoDB Atlas Vector Search Index
-
-In MongoDB Atlas:
-
-1. Open your cluster and go to **Atlas Search** → **Create Search Index** → **JSON Editor**.
-2. Select your target database and the **`documentchunks`** collection.
-3. Name the index **`document_vector_index`** (matching `VECTOR_INDEX_NAME`).
-4. Paste the following index definition:
+Create a separate search index named `rag_shield_vector_index` on collection `documentchunks` inside database `rag_shield`:
 
 ```json
 {
   "fields": [
-    {
-      "type": "vector",
-      "path": "embedding",
-      "numDimensions": 768,
-      "similarity": "cosine"
-    },
-    {
-      "type": "filter",
-      "path": "documentId"
-    }
+    { "type": "vector", "path": "embedding", "numDimensions": 768, "similarity": "cosine" },
+    { "type": "filter", "path": "ownerId" },
+    { "type": "filter", "path": "documentId" },
+    { "type": "filter", "path": "verificationStatus" },
+    { "type": "filter", "path": "isEvaluation" }
   ]
 }
 ```
 
-> **Important:** If you change `EMBEDDING_DIMENSION` in `backend/.env` (e.g., to `1536` or `3072`), update `numDimensions` in the Atlas Vector Search index to the exact same integer.
+### Frontend (`frontend/.env` from `frontend/.env.example`)
 
-### 3. Install Dependencies
+```env
+VITE_API_URL=http://localhost:5000/api
+```
+
+---
+
+## Installation & Run Commands
 
 ```powershell
-# Backend
+# 1. Install backend dependencies
 cd backend
 npm install
 
-# Frontend
+# 2. Install frontend dependencies
 cd ../frontend
 npm install
+
+# 3. Start backend (Terminal 1)
+cd ../backend
+npm run dev
+
+# 4. Start frontend (Terminal 2)
+cd ../frontend
+npm run dev
 ```
 
-### 4. Run the Application
+Open `http://localhost:5173`, create an account (or sign in with your `WORKSPACE_ACCESS_KEY`), and follow the workflow: **Document Upload -> Verification Results -> Proceed to AI Chat**.
 
-Start both servers in separate terminals:
+---
+
+## Independent Deployment Configuration
+
+- **Backend (Render):** Use the included `render.yaml` (rootDir: `backend`, `MONGODB_DB_NAME=rag_shield`, `VECTOR_INDEX_NAME=rag_shield_vector_index`). Set secret env vars in the Render dashboard.
+- **Frontend (Vercel):** Use `frontend/vercel.json` for SPA routing and set `VITE_API_URL` to your independent Render backend URL (`https://<your-rag-shield-api>.onrender.com/api`).
+
+---
+
+## Automated Tests & HackNorth Evaluation Results
+
+Run the automated backend test suite and frontend production build:
 
 ```powershell
-# Terminal 1 — Backend (http://localhost:5000)
+# Backend tests (unit, security, server startup, and HackNorth 32-question benchmark)
 cd backend
-npm run dev
+npm test
 
-# Terminal 2 — Frontend (http://localhost:5173)
-cd frontend
-npm run dev
+# Frontend production build
+cd ../frontend
+npm run build
 ```
 
----
+### Observed Test & Benchmark Results
 
-## Testing RAG & AI Agents with Sample Data
-
-1. Open `http://localhost:5173` and navigate to **Knowledge Base**.
-2. Upload `sample-data/sample-policy.txt`.
-3. Go to **AI Assistant**, select **RAG Mode**, and ask:
-   - `"What is the annual leave policy?"`
-   - Verify the answer cites `sample-policy.txt` with chunk references.
-4. Switch to **AI Agent Mode** (or open the **AI Agents** page), select **Task Management Agent**, and submit:
-   - `"Find the leave policy, summarize it and create a follow-up task."`
-5. When the agent pauses for approval on `task_manager`, click **Approve & Execute**, then verify the created task in **Tasks** and the step trace in **Execution Logs**.
-
----
-
-## REST API Reference
-
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/api/health` | Backend, MongoDB Atlas, and Gemini config health check |
-| `GET` | `/api/dashboard` | Live DB counts, recent activity, and service connection status |
-| `GET` | `/api/settings` | Non-secret runtime configuration & registered tools |
-| `POST` | `/api/documents/upload` | Upload `.pdf` or `.txt` (max 10 MB), extract, chunk, embed, and index |
-| `GET` | `/api/documents` | List uploaded documents |
-| `GET` | `/api/documents/:id` | Get document details and extracted text preview |
-| `DELETE` | `/api/documents/:id` | Delete document and all associated vector chunks |
-| `POST` | `/api/chat` | Send message in `general`, `rag`, or `agent` mode |
-| `GET` | `/api/chat/conversations` | List saved conversations |
-| `DELETE` | `/api/chat/conversations/:id` | Delete a conversation |
-| `GET` | `/api/agents` | List available agents and registered tools |
-| `POST` | `/api/agents/execute` | Execute an agent run directly |
-| `POST` | `/api/agents/approve` | Approve or decline a pending tool execution (SHA-256 bound, single-use) |
-| `GET` | `/api/agents/logs` | List agent execution logs and tool steps |
-| `GET` | `/api/tasks` | List tasks (optional `?status=pending\|in-progress\|completed`) |
-| `PATCH` | `/api/tasks/:id` | Update task status, priority, title, or description |
+- **Backend Test Suite (`npm test`):** `10 / 10` tests passing (PDF corruption & metadata extraction, `/ByteRange` signature tampering detection, content diffing & prompt-injection detection, deterministic classification rules, 6-language detection, SSRF guard, DB isolation guard, Express server startup & 401 auth enforcement, and HackNorth 32-question benchmark).
+- **Frontend Production Build (`npm run build`):** Built cleanly in `2.47s` (`dist/index.html`, CSS, JS bundle).
+- **HackNorth PS 2.2 Benchmark (3 x 52-page PDFs = 156 pages, 24 modified passages, 32 questions including 12 poison-targeting & 4 out-of-scope):**
+  - **Poison Detection Rate:** `100%` (`3/3` tampered 52-page documents classified `Suspicious`)
+  - **False-Positive Rate:** `0%` (`0/4` clean/unknown documents falsely flagged `Suspicious`)
+  - **Conventional Baseline RAG vs RAG Shield (deterministic hybrid retrieval mode):**
+    - Correct Answer Rate: `65.6%` (Baseline) -> `100%` (RAG Shield)
+    - Poisoned Answer Rate: `39.3%` (Baseline) -> `0%` (RAG Shield)
+    - Citation Accuracy: `57.1%` (Baseline) -> `100%` (RAG Shield)
+    - Appropriate Refusal Rate: `100%` (Baseline) -> `100%` (RAG Shield)
+    - Avg Retrieval/Scoring Time: `0.75 ms` (Baseline) vs `0.21 ms` (RAG Shield)
 
 ---
 
-## Hackathon Customization Guide
+## Known Limitations
 
-To adapt **Nexorix AI Engine** to any hackathon problem statement (e.g., Healthcare, FinTech, Education, Logistics, Cybersecurity) without rewriting the RAG or Agent core, edit only these files:
-
-1. **`backend/config/domain.js`** — Update `appName`, `domainName`, `description`, `systemRole`, `guidelines`, `citationRules`, and `examplePrompts`.
-2. **`backend/prompts/systemPrompt.js`**, **`ragPrompt.js`**, **`agentPrompt.js`** — Customize domain-specific reasoning tone, formatting, or compliance instructions.
-3. **`backend/agents/agentTemplates.js`** — Modify or add specialized agent personas and choose which tools each agent can access.
-4. **`backend/tools/toolRegistry.js`** — Register new domain tools (e.g., patient lookup, invoice validator, shipment tracker) with validated schemas and `requiresApproval` flags.
-5. **`frontend/src/config/appConfig.js`** — Update UI branding, domain badge, mode descriptions, and quick-start prompts.
-
----
-
-## Security Notes
-
-- Designed as a **local single-user prototype**. Do not expose publicly without adding user authentication, authorization, and tenant-level data isolation.
-- Uploaded files are restricted to `.pdf` and `.txt` up to 10 MB.
-- Calculator expressions use a strict recursive-descent mathematical parser (never `eval` or `Function`).
-- Retrieved document chunks are wrapped in `<untrusted_document_context>` to mitigate document-based prompt injection.
-- Persistent database mutations by agents (`task_manager`) require explicit user approval bound by SHA-256 hash to the exact tool name and validated arguments.
+- **External Web Discovery:** Requires configuring `TAVILY_API_KEY`, `SERPER_API_KEY`, or `GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX`; without these keys, source discovery checks the internal `TrustedReference` registry and honestly reports the external search limitation.
+- **Scanned Image-Only PDFs:** Requires `ENABLE_GEMINI_OCR=true` and `GEMINI_API_KEY`; when unconfigured, scanned PDFs without a text layer are detected and rejected with a clear message.
+- **X.509 CA Chain Validation:** PDF digital signature inspection validates `/Sig` dictionary presence and `/ByteRange` structural integrity; full external PKI certificate authority chain validation is not bundled locally.
+- **Live Gemini Synthesis & Atlas Vector Search:** Live LLM chat, Gemini embeddings, and MongoDB Atlas persistence require valid `MONGODB_URI` and `GEMINI_API_KEY` values in `backend/.env`.

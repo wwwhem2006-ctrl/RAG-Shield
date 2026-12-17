@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: rag-shield-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RENDER
+        value: "true"
+      - key: MONGODB_DB_NAME
+        value: rag_shield
+      - key: VECTOR_INDEX_NAME
+        value: rag_shield_vector_index
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: EMBEDDING_DIMENSION
+        value: "768"
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: WORKSPACE_ACCESS_KEY
+        sync: false
+      - key: AUTH_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false

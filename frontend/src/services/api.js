@@ -1,128 +1,120 @@
 import axios from 'axios';
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL?.trim() ||
-  'http://localhost:5000/api';
+  import.meta.env.VITE_API_URL?.trim() || 'http://localhost:5000/api';
 
-const ACCESS_KEY_STORAGE = 'nexorix_access_key';
+export const ACCESS_KEY_STORAGE = 'rag_shield_token';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 60000,
+  timeout: 120000,
 });
 
-// Attach workspace access key to API requests
 apiClient.interceptors.request.use(
   (config) => {
-    const accessKey = sessionStorage.getItem(
-      ACCESS_KEY_STORAGE
-    );
-
-    if (accessKey && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${accessKey}`;
+    const token = sessionStorage.getItem(ACCESS_KEY_STORAGE);
+    if (token && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
     }
-
     return config;
   },
   (error) => Promise.reject(error)
 );
 
-// Handle API responses and errors
 apiClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    const serverMessage = error.response?.data?.error;
+    if (axios.isCancel(error) || error.name === 'CanceledError') {
+      const cancelled = new Error('Generation stopped by user.');
+      cancelled.cancelled = true;
+      return Promise.reject(cancelled);
+    }
 
+    const serverMessage = error.response?.data?.error;
     const message =
       serverMessage ||
       (error.code === 'ECONNABORTED'
-        ? 'Request timed out. Please try again.'
-        : error.message || 'Network request failed.');
+        ? 'The request took too long to complete. Please try again.'
+        : 'Unable to complete the request. Please try again.');
 
     const enriched = new Error(message);
-
     enriched.status = error.response?.status;
-    enriched.details = error.response?.data;
-
     return Promise.reject(enriched);
   }
 );
 
 export const api = {
   // Authentication
-  verifyAccessKey: (accessKey) =>
+  register: (payload) => apiClient.post('/auth/register', payload),
+  login: (payload) => apiClient.post('/auth/login', payload),
+  verifyAccessKey: (tokenOrKey) =>
     apiClient.post(
       '/auth/verify',
       {},
-      {
-        headers: {
-          Authorization: `Bearer ${accessKey}`,
-        },
-      }
+      { headers: { Authorization: `Bearer ${tokenOrKey}` } }
     ),
+  getProfile: () => apiClient.get('/auth/me'),
+  updatePreferences: (payload) => apiClient.patch('/auth/preferences', payload),
 
-  // System & Dashboard
-  getHealth: () => apiClient.get('/health'),
-
+  // Overview & Settings
   getDashboard: () => apiClient.get('/dashboard'),
-
   getSettings: () => apiClient.get('/settings'),
 
-  // Knowledge Base Documents
-  uploadDocument: (file, onUploadProgress) => {
+  // Document Upload & Verification
+  uploadDocuments: (files, { autoVerify = false, allowExternalSearch = false } = {}, onUploadProgress) => {
     const formData = new FormData();
-
-    formData.append('file', file);
-
-    return apiClient.post(
-      '/documents/upload',
-      formData,
-      {
-        onUploadProgress,
-      }
-    );
+    for (const file of files) {
+      formData.append('files', file);
+    }
+    formData.append('autoVerify', String(autoVerify));
+    formData.append('allowExternalSearch', String(allowExternalSearch));
+    return apiClient.post('/documents/upload', formData, { onUploadProgress });
   },
 
-  listDocuments: () =>
-    apiClient.get('/documents'),
+  verifyDocuments: (documentIds, allowExternalSearch = false) =>
+    apiClient.post('/documents/verify', { documentIds, allowExternalSearch }),
 
-  getDocument: (id) =>
-    apiClient.get(`/documents/${id}`),
+  reverifyDocument: (id, allowExternalSearch = false) =>
+    apiClient.post(`/documents/${id}/reverify`, { allowExternalSearch }),
 
-  deleteDocument: (id) =>
-    apiClient.delete(`/documents/${id}`),
+  replaceDocument: (id, file, allowExternalSearch = false) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('allowExternalSearch', String(allowExternalSearch));
+    return apiClient.put(`/documents/${id}/replace`, formData);
+  },
 
-  // Chat & Conversations
-  sendChatMessage: (payload) =>
-    apiClient.post('/chat', payload),
+  listDocuments: (params = {}) => apiClient.get('/documents', { params }),
+  getDocument: (id) => apiClient.get(`/documents/${id}`),
+  getDocumentEvidence: (id) => apiClient.get(`/documents/${id}/evidence`),
+  deleteDocument: (id) => apiClient.delete(`/documents/${id}`),
 
-  listConversations: () =>
-    apiClient.get('/chat/conversations'),
+  fetchDocumentPdfBlobUrl: async (id) => {
+    const token = sessionStorage.getItem(ACCESS_KEY_STORAGE);
+    const response = await axios.get(`${API_BASE_URL}/documents/${id}/pdf`, {
+      responseType: 'blob',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    return URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+  },
 
-  deleteConversation: (id) =>
-    apiClient.delete(`/chat/conversations/${id}`),
+  // Trusted Reference Registry
+  listTrustedReferences: () => apiClient.get('/registry'),
+  registerTrustedReference: (formData) => apiClient.post('/registry', formData),
+  deleteTrustedReference: (id) => apiClient.delete(`/registry/${id}`),
 
-  // AI Agents & Execution Logs
-  listAgents: () =>
-    apiClient.get('/agents'),
+  // AI Chat & Conversations
+  sendChatMessage: (payload, signal) => apiClient.post('/chat', payload, { signal }),
+  listConversations: () => apiClient.get('/chat/conversations'),
+  deleteConversation: (id) => apiClient.delete(`/chat/conversations/${id}`),
+  clearAllConversations: () => apiClient.delete('/chat/conversations'),
 
-  executeAgent: (payload) =>
-    apiClient.post('/agents/execute', payload),
+  // AI Agents
+  listAgents: () => apiClient.get('/agents'),
+  approveAgentAction: (payload) => apiClient.post('/agents/approve', payload),
 
-  approveAgentAction: (payload) =>
-    apiClient.post('/agents/approve', payload),
-
-  listExecutionLogs: (limit = 50) =>
-    apiClient.get('/agents/logs', {
-      params: { limit },
-    }),
-
-  // Tasks
-  listTasks: (status) =>
-    apiClient.get('/tasks', {
-      params: status ? { status } : undefined,
-    }),
-
-  updateTask: (id, payload) =>
-    apiClient.patch(`/tasks/${id}`, payload),
+  // HackNorth Evaluation
+  listEvaluationRuns: () => apiClient.get('/evaluation'),
+  runEvaluation: (useLiveGemini = false) =>
+    apiClient.post('/evaluation/run', { useLiveGemini }),
 };

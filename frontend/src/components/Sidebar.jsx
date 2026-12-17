@@ -1,26 +1,26 @@
 import { NavLink } from 'react-router-dom';
 import {
-  Activity,
-  Bot,
-  CheckSquare,
-  Cpu,
-  Database,
+  BarChart3,
+  FolderLock,
   LayoutDashboard,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Shield,
+  ShieldCheck,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import { appConfig } from '../config/appConfig';
 
 const ICON_MAP = {
   LayoutDashboard,
+  UploadCloud,
+  ShieldCheck,
   MessageSquare,
-  Database,
-  Bot,
-  CheckSquare,
-  Activity,
+  FolderLock,
+  BarChart3,
   Settings,
 };
 
@@ -39,12 +39,12 @@ export function Sidebar({
       <div className="sidebar-header">
         <div className="brand-group">
           <div className="brand-mark">
-            <Cpu size={18} />
+            <Shield size={19} />
           </div>
           {!collapsed && (
             <div className="brand-text">
               <span className="brand-title">{appConfig.appName}</span>
-              <span className="brand-subtitle">{appConfig.appTagline}</span>
+              <span className="brand-subtitle">Trust-Aware RAG</span>
             </div>
           )}
         </div>
@@ -89,10 +89,12 @@ export function Sidebar({
 
       {!collapsed && (
         <div className="sidebar-footer">
-          <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
+          <div style={{ fontWeight: 600, color: 'var(--accent-cyan)' }}>
             {appConfig.domainLabel}
           </div>
-          <div>Google Gemini + MongoDB Atlas</div>
+          <div style={{ color: 'var(--text-muted)', marginTop: '2px' }}>
+            Verified Evidence Engine
+          </div>
         </div>
       )}
     </aside>

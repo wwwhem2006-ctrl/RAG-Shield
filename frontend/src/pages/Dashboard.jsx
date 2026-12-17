@@ -1,32 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity,
   AlertTriangle,
-  Bot,
-  CheckCircle2,
-  Database,
+  ArrowRight,
+  BarChart3,
   FileText,
-  Layers,
   Loader2,
   MessageSquare,
   RefreshCw,
-  Server,
+  ShieldAlert,
+  ShieldCheck,
+  UploadCloud,
 } from 'lucide-react';
 import { api } from '../services/api';
-
-const STATUS_BADGE = {
-  indexed: 'badge-success',
-  completed: 'badge-success',
-  approved: 'badge-success',
-  running: 'badge-blue',
-  'in-progress': 'badge-blue',
-  processing: 'badge-warning',
-  pending: 'badge-warning',
-  awaiting_approval: 'badge-warning',
-  failed: 'badge-danger',
-  rejected: 'badge-danger',
-};
+import { ClassificationBadge } from '../components/ClassificationBadge';
 
 export function Dashboard({ addToast }) {
   const [data, setData] = useState(null);
@@ -54,171 +41,184 @@ export function Dashboard({ addToast }) {
   if (loading && !data) {
     return (
       <div className="empty-state">
-        <Loader2 size={28} className="spin" />
-        <span>Loading platform telemetry...</span>
+        <Loader2 size={28} className="spin" style={{ color: 'var(--accent-cyan)' }} />
+        <span>Loading security overview...</span>
       </div>
     );
   }
 
   const stats = data?.stats || {
     totalDocuments: 0,
-    indexedDocuments: 0,
+    verifiedDocuments: 0,
+    unverifiedDocuments: 0,
+    suspiciousDocuments: 0,
+    pendingDocuments: 0,
     totalChunks: 0,
     totalConversations: 0,
-    totalAgentExecutions: 0,
-    completedTasks: 0,
-    pendingTasks: 0,
+    trustedReferencesCount: 0,
   };
-  const dbStatus = data?.connectionStatus?.database;
-  const geminiStatus = data?.connectionStatus?.gemini;
-  const activities = data?.recentActivities || [];
+
+  const recentDocuments = data?.recentDocuments || [];
+  const recentConversations = data?.recentConversations || [];
 
   return (
     <div>
       {error && (
         <div className="alert alert-danger">
           <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-          <div>
-            <strong>Dashboard Error:</strong> {error}
-          </div>
+          <span>{error}</span>
         </div>
       )}
 
-      {(!dbStatus?.connected || !geminiStatus?.configured) && (
-        <div className="alert alert-warning">
-          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
-          <div>
-            <strong>Configuration Required:</strong>{' '}
-            {!dbStatus?.connected && (
-              <span>
-                MongoDB Atlas is not connected (
-                {dbStatus?.lastError || 'set MONGODB_URI in backend/.env'}).{' '}
-              </span>
-            )}
-            {!geminiStatus?.configured && (
-              <span>
-                Gemini API key is not configured (set GEMINI_API_KEY in
-                backend/.env).
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
+      {/* Hero Action Banner */}
       <div
+        className="card"
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: '18px',
-          flexWrap: 'wrap',
-          gap: '12px',
+          marginBottom: '20px',
+          background:
+            'linear-gradient(135deg, rgba(0, 123, 255, 0.16) 0%, rgba(16, 30, 45, 0.96) 55%, rgba(0, 212, 255, 0.12) 100%)',
+          borderColor: 'rgba(0, 212, 255, 0.3)',
         }}
       >
-        <div>
-          <h2 style={{ margin: 0, fontSize: '20px' }}>Platform Overview</h2>
-          <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)' }}>
-            Live metrics from MongoDB Atlas, RAG ingestion, and Gemini agent runs.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={loadDashboard}
-          disabled={loading}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '16px',
+          }}
         >
-          <RefreshCw size={15} className={loading ? 'spin' : ''} />
-          Refresh
-        </button>
+          <div style={{ maxWidth: '680px' }}>
+            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent-cyan)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              Trusted Documents • Verified Evidence • Reliable AI Answers
+            </div>
+            <h2 style={{ margin: '6px 0 8px', fontSize: '22px' }}>
+              Protect Your Knowledge Base Against Poisoned Documents
+            </h2>
+            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+              Upload multiple PDFs, verify cryptographic fingerprints and authoritative references, inspect side-by-side tampering proof, and chat across verified or user-selected documents in 6+ languages.
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <Link to="/upload" className="btn btn-lime">
+              <UploadCloud size={17} />
+              Upload Documents
+            </Link>
+            <Link to="/verification" className="btn btn-cyan">
+              <ShieldCheck size={17} />
+              Verification Results
+            </Link>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={loadDashboard}
+              disabled={loading}
+            >
+              <RefreshCw size={15} className={loading ? 'spin' : ''} />
+              Refresh
+            </button>
+          </div>
+        </div>
       </div>
 
+      {/* Verification Summary Cards */}
       <div className="grid-stats">
         <div className="stat-card">
           <div className="stat-card-top">
-            <span>Total Documents</span>
-            <FileText size={18} style={{ color: 'var(--accent-blue)' }} />
+            <span>Total Uploaded</span>
+            <FileText size={18} style={{ color: 'var(--accent-cyan)' }} />
           </div>
           <div className="stat-value">{stats.totalDocuments}</div>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            {stats.indexedDocuments} indexed
+          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            {stats.trustedReferencesCount} trusted reference(s) registered
           </span>
         </div>
 
         <div className="stat-card">
           <div className="stat-card-top">
-            <span>Document Chunks</span>
-            <Layers size={18} style={{ color: 'var(--accent-purple)' }} />
+            <span>Verified Documents</span>
+            <ShieldCheck size={18} style={{ color: 'var(--status-verified)' }} />
           </div>
-          <div className="stat-value">{stats.totalChunks}</div>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            Vector embeddings stored
+          <div className="stat-value" style={{ color: 'var(--status-verified)' }}>
+            {stats.verifiedDocuments}
+          </div>
+          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            Authenticated &amp; intact
           </span>
         </div>
 
         <div className="stat-card">
           <div className="stat-card-top">
-            <span>Conversations</span>
+            <span>Unverified Documents</span>
+            <AlertTriangle size={18} style={{ color: 'var(--status-unverified)' }} />
+          </div>
+          <div className="stat-value" style={{ color: 'var(--status-unverified)' }}>
+            {stats.unverifiedDocuments}
+          </div>
+          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            {stats.pendingDocuments > 0
+              ? `${stats.pendingDocuments} awaiting verification`
+              : 'Insufficient source proof'}
+          </span>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-card-top">
+            <span>Suspicious Documents</span>
+            <ShieldAlert size={18} style={{ color: 'var(--status-suspicious)' }} />
+          </div>
+          <div className="stat-value" style={{ color: 'var(--status-suspicious)' }}>
+            {stats.suspiciousDocuments}
+          </div>
+          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            Tampering or conflicts flagged
+          </span>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-card-top">
+            <span>AI Conversations</span>
             <MessageSquare size={18} style={{ color: 'var(--accent-blue)' }} />
           </div>
           <div className="stat-value">{stats.totalConversations}</div>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            General, RAG & Agent chats
-          </span>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-card-top">
-            <span>Agent Executions</span>
-            <Bot size={18} style={{ color: 'var(--accent-purple)' }} />
-          </div>
-          <div className="stat-value">{stats.totalAgentExecutions}</div>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            Function-calling runs logged
-          </span>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-card-top">
-            <span>Completed Tasks</span>
-            <CheckCircle2 size={18} style={{ color: 'var(--status-success)' }} />
-          </div>
-          <div className="stat-value">{stats.completedTasks}</div>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            {stats.pendingTasks} active / pending
+          <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+            {stats.totalChunks} indexed knowledge chunks
           </span>
         </div>
       </div>
 
+      {/* Recent Documents & Recent Conversations */}
       <div className="grid-2">
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <Activity size={17} style={{ color: 'var(--accent-blue)' }} />
-              Recent Activity
+              <ShieldCheck size={17} style={{ color: 'var(--accent-cyan)' }} />
+              Recent Documents &amp; Verification Summary
             </h3>
-            <Link to="/logs" className="btn btn-secondary btn-sm">
-              View All Logs
+            <Link to="/verification" className="btn btn-secondary btn-sm">
+              View All <ArrowRight size={13} />
             </Link>
           </div>
 
-          {activities.length === 0 ? (
-            <div className="empty-state" style={{ padding: '24px' }}>
-              <Activity size={26} />
-              <span>
-                No recorded activity yet. Upload a document or run an AI agent
-                to populate real-time activity.
-              </span>
+          {recentDocuments.length === 0 ? (
+            <div className="empty-state" style={{ padding: '26px' }}>
+              <UploadCloud size={28} style={{ color: 'var(--accent-cyan)' }} />
+              <span>No documents uploaded yet. Upload PDFs to begin verification.</span>
+              <Link to="/upload" className="btn btn-lime btn-sm">
+                Upload PDFs
+              </Link>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {activities.map((item) => (
+              {recentDocuments.map((doc) => (
                 <div
-                  key={item.id}
+                  key={doc._id}
                   style={{
-                    padding: '10px 12px',
+                    padding: '11px 13px',
                     borderRadius: '10px',
-                    backgroundColor: 'var(--bg-elevated)',
+                    backgroundColor: '#07131f',
                     border: '1px solid var(--border-subtle)',
                     display: 'flex',
                     alignItems: 'center',
@@ -235,27 +235,14 @@ export function Dashboard({ addToast }) {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {item.title}
+                      {doc.originalName}
                     </div>
-                    <div
-                      style={{
-                        fontSize: '12px',
-                        color: 'var(--text-secondary)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {item.detail}
+                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      {doc.pageCount ?? '—'} page(s) •{' '}
+                      {doc.verificationSummary?.shortExplanation || 'Awaiting verification'}
                     </div>
                   </div>
-                  <span
-                    className={`badge ${
-                      STATUS_BADGE[item.status] || 'badge-neutral'
-                    }`}
-                  >
-                    {item.status}
-                  </span>
+                  <ClassificationBadge classification={doc.classification} />
                 </div>
               ))}
             </div>
@@ -265,94 +252,60 @@ export function Dashboard({ addToast }) {
         <div className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <Server size={17} style={{ color: 'var(--accent-purple)' }} />
-              System & Service Status
+              <MessageSquare size={17} style={{ color: 'var(--accent-lime)' }} />
+              Recent Conversations
             </h3>
-            <Link to="/settings" className="btn btn-secondary btn-sm">
-              Settings
+            <Link to="/chat" className="btn btn-secondary btn-sm">
+              Open AI Chat <ArrowRight size={13} />
             </Link>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '10px 12px',
-                borderRadius: '10px',
-                backgroundColor: 'var(--bg-elevated)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Database size={16} style={{ color: 'var(--accent-blue)' }} />
-                <div>
-                  <div style={{ fontWeight: 600 }}>MongoDB Atlas</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    {dbStatus?.stateLabel || 'unknown'}
+          {recentConversations.length === 0 ? (
+            <div className="empty-state" style={{ padding: '26px' }}>
+              <MessageSquare size={28} style={{ color: 'var(--accent-blue)' }} />
+              <span>No conversations yet. Verify documents and proceed to AI Chat.</span>
+              <Link to="/evaluation" className="btn btn-cyan btn-sm">
+                <BarChart3 size={14} />
+                View HackNorth Evaluation
+              </Link>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {recentConversations.map((conv) => (
+                <Link
+                  key={conv._id}
+                  to="/chat"
+                  style={{
+                    padding: '11px 13px',
+                    borderRadius: '10px',
+                    backgroundColor: '#07131f',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontWeight: 600,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {conv.title}
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      {conv.selectedDocsCount} document(s) • {conv.messageCount} messages
+                    </div>
                   </div>
-                </div>
-              </div>
-              <span
-                className={`badge ${
-                  dbStatus?.connected ? 'badge-success' : 'badge-warning'
-                }`}
-              >
-                {dbStatus?.connected ? 'Connected' : 'Disconnected'}
-              </span>
+                  <span className="badge badge-cyan">{conv.mode?.toUpperCase()}</span>
+                </Link>
+              ))}
             </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '10px 12px',
-                borderRadius: '10px',
-                backgroundColor: 'var(--bg-elevated)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Bot size={16} style={{ color: 'var(--accent-purple)' }} />
-                <div>
-                  <div style={{ fontWeight: 600 }}>Google Gemini SDK</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    Model: {geminiStatus?.model || 'Not set'} • Embedding:{' '}
-                    {geminiStatus?.embeddingModel || 'Not set'} (
-                    {geminiStatus?.embeddingDimension || '?'}d)
-                  </div>
-                </div>
-              </div>
-              <span
-                className={`badge ${
-                  geminiStatus?.configured ? 'badge-success' : 'badge-warning'
-                }`}
-              >
-                {geminiStatus?.configured ? 'Configured' : 'Missing Key'}
-              </span>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                gap: '10px',
-                marginTop: '6px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <Link to="/knowledge-base" className="btn btn-primary btn-sm">
-                Upload Document
-              </Link>
-              <Link to="/chat" className="btn btn-purple btn-sm">
-                Open AI Assistant
-              </Link>
-              <Link to="/agents" className="btn btn-secondary btn-sm">
-                Run AI Agent
-              </Link>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

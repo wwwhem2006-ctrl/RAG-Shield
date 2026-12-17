@@ -22,6 +22,7 @@ npm-debug.log*
 
 # Runtime uploads & temp files
 backend/uploads/
+backend/storage/
 uploads/
 *.tmp
 
@@ -30,3 +31,7 @@ uploads/
 Thumbs.db
 .vscode/
 .idea/
+# Additional environment protection
+.env.*
+!.env.example
+!.env.*.example

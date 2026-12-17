@@ -2,10 +2,11 @@ import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
-  Bot,
   Check,
   CheckCircle2,
   Copy,
+  RefreshCw,
+  Shield,
   ShieldAlert,
   User,
   XCircle,
@@ -13,15 +14,19 @@ import {
 import { SourceCard } from './SourceCard';
 
 const MODE_LABELS = {
-  general: 'General AI',
-  rag: 'RAG Mode',
+  rag: 'Verified RAG',
   agent: 'AI Agent',
+  general: 'General AI',
 };
 
 export function ChatMessage({
   message,
+  isLastAssistant = false,
+  onRegenerate,
+  onOpenPdfPage,
   onResolveApproval,
   approvingId,
+  disabled = false,
 }) {
   const [copied, setCopied] = useState(false);
   const isUser = message.role === 'user';
@@ -32,7 +37,7 @@ export function ChatMessage({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard API may be unavailable in restricted contexts
+      // Clipboard unavailable
     }
   };
 
@@ -42,7 +47,7 @@ export function ChatMessage({
   return (
     <div className={`chat-bubble-row ${isUser ? 'user' : 'assistant'}`}>
       <div className={`chat-avatar ${isUser ? 'user' : 'assistant'}`}>
-        {isUser ? <User size={16} /> : <Bot size={16} />}
+        {isUser ? <User size={16} /> : <Shield size={16} />}
       </div>
 
       <div className={`chat-bubble ${isUser ? 'user' : 'assistant'}`}>
@@ -57,26 +62,46 @@ export function ChatMessage({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontWeight: 600, fontSize: '12px' }}>
-              {isUser ? 'You' : 'Nexorix AI'}
+              {isUser ? 'You' : 'RAG Shield AI'}
             </span>
             {message.mode && (
               <span className="badge badge-neutral" style={{ fontSize: '11px' }}>
                 {MODE_LABELS[message.mode] || message.mode}
               </span>
             )}
+            {message.language && message.language !== 'en' && (
+              <span className="badge badge-cyan" style={{ fontSize: '11px' }}>
+                {message.language.toUpperCase()}
+              </span>
+            )}
           </div>
 
           {!isUser && (
-            <button
-              type="button"
-              className="btn-icon"
-              onClick={handleCopy}
-              title="Copy response"
-              aria-label="Copy response"
-              style={{ padding: '4px 6px' }}
-            >
-              {copied ? <Check size={13} /> : <Copy size={13} />}
-            </button>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              {isLastAssistant && onRegenerate && (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  onClick={onRegenerate}
+                  disabled={disabled}
+                  title="Regenerate response"
+                  aria-label="Regenerate response"
+                  style={{ padding: '4px 6px' }}
+                >
+                  <RefreshCw size={13} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={handleCopy}
+                title="Copy response"
+                aria-label="Copy response"
+                style={{ padding: '4px 6px' }}
+              >
+                {copied ? <Check size={13} /> : <Copy size={13} />}
+              </button>
+            </div>
           )}
         </div>
 
@@ -92,7 +117,7 @@ export function ChatMessage({
               marginTop: '12px',
               padding: '12px',
               borderRadius: '10px',
-              backgroundColor: 'var(--status-warning-soft)',
+              backgroundColor: 'var(--status-unverified-soft)',
               border: '1px solid rgba(245, 158, 11, 0.35)',
             }}
           >
@@ -102,7 +127,7 @@ export function ChatMessage({
                 alignItems: 'center',
                 gap: '8px',
                 fontWeight: 600,
-                color: 'var(--status-warning)',
+                color: 'var(--status-unverified)',
                 marginBottom: '8px',
               }}
             >
@@ -117,9 +142,7 @@ export function ChatMessage({
                 onClick={() => onResolveApproval(pending, true)}
               >
                 <CheckCircle2 size={14} />
-                {approvingId === pending.approvalId
-                  ? 'Executing...'
-                  : 'Approve & Execute'}
+                {approvingId === pending.approvalId ? 'Executing...' : 'Approve & Execute'}
               </button>
               <button
                 type="button"
@@ -140,17 +163,18 @@ export function ChatMessage({
               style={{
                 fontSize: '12px',
                 fontWeight: 600,
-                color: 'var(--text-secondary)',
+                color: 'var(--accent-cyan)',
                 marginBottom: '6px',
               }}
             >
-              Sources ({message.sources.length})
+              Supporting Citations & Passages ({message.sources.length})
             </div>
             <div className="sources-grid">
               {message.sources.map((source, index) => (
                 <SourceCard
                   key={`${source.documentId || source.documentName}-${source.chunkIndex}-${index}`}
                   source={source}
+                  onOpenPdfPage={onOpenPdfPage}
                 />
               ))}
             </div>

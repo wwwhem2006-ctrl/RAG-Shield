@@ -43,8 +43,13 @@ export const searchTool = {
 
     return { valid: true, sanitizedArgs: { query, topK } };
   },
-  async execute(args) {
-    const retrieval = await retrieveRelevantContext(args.query, { topK: args.topK });
+  async execute(args, context = {}) {
+    const retrieval = await retrieveRelevantContext(args.query, {
+      topK: args.topK,
+      ownerId: context.ownerId || 'workspace-admin',
+      documentIds: context.documentIds,
+      allowUntrusted: Boolean(context.documentIds?.length),
+    });
     if (!retrieval.hasDocuments || retrieval.chunks.length === 0) {
       return {
         success: true,
@@ -67,8 +72,10 @@ export const searchTool = {
           documentName: c.documentName,
           chunkIndex: c.chunkIndex,
           pageNumber: c.pageNumber,
+          verificationStatus: c.verificationStatus,
           score: c.score,
           content: c.content,
+          originalPassage: c.originalPassage,
           excerpt: c.excerpt,
         })),
       },

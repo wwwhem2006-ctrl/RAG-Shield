@@ -1,15 +1,70 @@
 import { getGeminiClient, getGeminiConfig } from '../config/gemini.js';
-import { buildRagSystemPrompt, buildRagUserPrompt } from '../prompts/ragPrompt.js';
+import {
+  buildRagSystemPrompt,
+  buildRagUserPrompt,
+  resolveResponseLanguage,
+} from '../prompts/ragPrompt.js';
 import { retrieveRelevantContext } from './retriever.js';
 
-export const answerWithRag = async ({ question, history = [], topK, documentIds }) => {
-  const retrieval = await retrieveRelevantContext(question, { topK, documentIds });
+const NOT_FOUND_MESSAGES = {
+  en: 'The requested information was not found in the selected documents.',
+  ta: 'தேர்ந்தெடுக்கப்பட்ட ஆவணங்களில் கோரப்பட்ட தகவல் கிடைக்கவில்லை. (The requested information was not found in the selected documents.)',
+  hi: 'चयनित दस्तावेज़ों में अनुरोधित जानकारी नहीं मिली। (The requested information was not found in the selected documents.)',
+  te: 'ఎంచుకున్న పత్రాలలో అభ్యర్థించిన సమాచారం కనుగొనబడలేదు. (The requested information was not found in the selected documents.)',
+  ml: 'തിരഞ്ഞെടുത്ത രേഖകളിൽ ആവശ്യപ്പെട്ട വിവരങ്ങൾ കണ്ടെത്താനായില്ല. (The requested information was not found in the selected documents.)',
+  kn: 'ಆಯ್ಕೆ ಮಾಡಿದ ದಾಖಲೆಗಳಲ್ಲಿ ವಿನಂತಿಸಿದ ಮಾಹಿತಿಯು ಕಂಡುಬಂದಿಲ್ಲ. (The requested information was not found in the selected documents.)',
+};
+
+const validateSourcesAgainstChunks = (chunks) => {
+  const seen = new Set();
+  const validated = [];
+
+  for (const chunk of chunks) {
+    const key = `${chunk.documentId}:${chunk.chunkIndex}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    validated.push({
+      documentId: chunk.documentId,
+      documentName: chunk.documentName,
+      chunkIndex: chunk.chunkIndex,
+      pageNumber: chunk.pageNumber ?? null,
+      verificationStatus: chunk.verificationStatus || 'unverified',
+      score: chunk.score ?? null,
+      excerpt: chunk.excerpt || chunk.content.slice(0, 280),
+      originalPassage: chunk.originalPassage || chunk.content,
+    });
+  }
+
+  return validated;
+};
+
+export const answerWithRag = async ({
+  question,
+  history = [],
+  topK,
+  documentIds = [],
+  ownerId = 'workspace-admin',
+  allowUntrusted = false,
+  language = 'auto',
+  isEvaluation = false,
+  keywordOnly = false,
+}) => {
+  const targetLang = resolveResponseLanguage(language, question);
+  const retrieval = await retrieveRelevantContext(question, {
+    topK,
+    documentIds,
+    ownerId,
+    allowUntrusted: allowUntrusted || (Array.isArray(documentIds) && documentIds.length > 0),
+    isEvaluation,
+    keywordOnly,
+  });
 
   if (!retrieval.hasDocuments) {
     return {
-      answer:
-        'I cannot answer this from the knowledge base yet because no documents have been uploaded and indexed. Please upload a PDF or TXT document in the Knowledge Base page first.',
+      answer: retrieval.reason || NOT_FOUND_MESSAGES[targetLang] || NOT_FOUND_MESSAGES.en,
       sources: [],
+      language: targetLang,
       foundRelevantContext: false,
       model: getGeminiConfig().model,
     };
@@ -17,9 +72,9 @@ export const answerWithRag = async ({ question, history = [], topK, documentIds 
 
   if (retrieval.chunks.length === 0) {
     return {
-      answer:
-        'Relevant information for your query is not available in the uploaded documents. Try rephrasing your question or uploading additional source documents.',
+      answer: NOT_FOUND_MESSAGES[targetLang] || NOT_FOUND_MESSAGES.en,
       sources: [],
+      language: targetLang,
       foundRelevantContext: false,
       model: getGeminiConfig().model,
     };
@@ -35,7 +90,7 @@ export const answerWithRag = async ({ question, history = [], topK, documentIds 
     })),
     {
       role: 'user',
-      parts: [{ text: buildRagUserPrompt(question, retrieval.chunks) }],
+      parts: [{ text: buildRagUserPrompt(question, retrieval.chunks, targetLang) }],
     },
   ];
 
@@ -43,8 +98,8 @@ export const answerWithRag = async ({ question, history = [], topK, documentIds 
     model,
     contents,
     config: {
-      systemInstruction: buildRagSystemPrompt(),
-      temperature: 0.2,
+      systemInstruction: buildRagSystemPrompt(targetLang, retrieval.selectedDocuments),
+      temperature: 0.15,
     },
   });
 
@@ -52,17 +107,14 @@ export const answerWithRag = async ({ question, history = [], topK, documentIds 
     response?.text?.trim() ||
     'The AI model returned an empty response while synthesizing the retrieved context.';
 
+  const isRefusal = /not found in the selected documents/i.test(answer);
+  const validatedSources = isRefusal ? [] : validateSourcesAgainstChunks(retrieval.chunks);
+
   return {
     answer,
-    sources: retrieval.chunks.map((chunk) => ({
-      documentId: chunk.documentId,
-      documentName: chunk.documentName,
-      chunkIndex: chunk.chunkIndex,
-      pageNumber: chunk.pageNumber,
-      score: chunk.score,
-      excerpt: chunk.excerpt,
-    })),
-    foundRelevantContext: true,
+    sources: validatedSources,
+    language: targetLang,
+    foundRelevantContext: !isRefusal && validatedSources.length > 0,
     model,
   };
 };

@@ -43,9 +43,14 @@ export const runAgentEndpoint = async (req, res, next) => {
       throw new AppError('Field "userRequest" is required.', 400);
     }
 
+    const ownerId = req.user?.id || 'workspace-admin';
+    const documentIds = Array.isArray(req.body?.documentIds) ? req.body.documentIds : [];
+
     const result = await executeAgent({
       agentId,
       userRequest,
+      ownerId,
+      documentIds,
     });
 
     return res.status(200).json({
@@ -117,8 +122,9 @@ export const approveAgentAction = async (req, res, next) => {
 
 export const listExecutionLogs = async (req, res, next) => {
   try {
+    const ownerId = req.user?.id || 'workspace-admin';
     const limit = Math.min(Number.parseInt(req.query.limit, 10) || 50, 100);
-    const logs = await ExecutionLog.find().sort({ createdAt: -1 }).limit(limit).lean();
+    const logs = await ExecutionLog.find({ ownerId }).sort({ createdAt: -1 }).limit(limit).lean();
 
     const sanitizedLogs = logs.map((log) => ({
       ...log,

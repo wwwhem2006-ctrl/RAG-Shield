@@ -1,55 +1,51 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
-import { X, LockKeyhole, LogOut, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Shield, UserPlus, X } from 'lucide-react';
 
 import { appConfig } from './config/appConfig';
-import { api } from './services/api';
+import { ACCESS_KEY_STORAGE, api } from './services/api';
 import { Sidebar } from './components/Sidebar';
 import { Navbar } from './components/Navbar';
 
 import { Dashboard } from './pages/Dashboard';
+import { DocumentUpload } from './pages/DocumentUpload';
+import { VerificationResults } from './pages/VerificationResults';
 import { Chat } from './pages/Chat';
-import { KnowledgeBase } from './pages/KnowledgeBase';
-import { Agents } from './pages/Agents';
-import { Tasks } from './pages/Tasks';
-import { ExecutionLogs } from './pages/ExecutionLogs';
+import { DocumentLibrary } from './pages/DocumentLibrary';
+import { EvaluationDashboard } from './pages/EvaluationDashboard';
 import { Settings } from './pages/Settings';
 
-const ACCESS_KEY_STORAGE = 'nexorix_access_key';
-
-// Login page
-function LoginPage({ onLogin }) {
+function AuthScreen({ onAuthenticated }) {
+  const [authTab, setAuthTab] = useState('login'); // 'login' | 'register' | 'key'
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [accessKey, setAccessKey] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [showSecret, setShowSecret] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleLogin = async (event) => {
-    event.preventDefault();
-
-    if (!accessKey.trim()) {
-      setError('Please enter your workspace access key.');
-      return;
-    }
-
+  const handleSubmit = async (e) => {
+    e.preventDefault();
     setLoading(true);
     setError('');
 
     try {
-      await api.verifyAccessKey(accessKey.trim());
-
-      sessionStorage.setItem(
-        ACCESS_KEY_STORAGE,
-        accessKey.trim()
-      );
-
-      onLogin();
+      if (authTab === 'register') {
+        const res = await api.register({ name, email, password });
+        sessionStorage.setItem(ACCESS_KEY_STORAGE, res.token);
+        onAuthenticated(res.user);
+      } else if (authTab === 'login') {
+        const res = await api.login({ email, password });
+        sessionStorage.setItem(ACCESS_KEY_STORAGE, res.token);
+        onAuthenticated(res.user);
+      } else {
+        const res = await api.verifyAccessKey(accessKey.trim());
+        sessionStorage.setItem(ACCESS_KEY_STORAGE, res.token || accessKey.trim());
+        onAuthenticated(res.user);
+      }
     } catch (err) {
-      setError(
-        err.status === 401
-          ? 'Invalid workspace access key.'
-          : err.message || 'Unable to connect. Please try again.'
-      );
+      setError(err.message || 'Authentication failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }
@@ -62,181 +58,213 @@ function LoginPage({ onLogin }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#080e1c',
         padding: '20px',
-        color: '#ffffff',
       }}
     >
       <div
+        className="card"
         style={{
           width: '100%',
-          maxWidth: '420px',
-          padding: '36px',
-          background: '#111827',
-          border: '1px solid #263247',
-          borderRadius: '18px',
-          boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
+          maxWidth: '440px',
+          padding: '32px',
+          borderColor: 'rgba(0, 212, 255, 0.35)',
         }}
       >
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <LockKeyhole size={42} color="#818cf8" />
-
-          <h1 style={{ margin: '16px 0 8px' }}>
-            Nexorix AI Engine
-          </h1>
-
-          <p style={{ color: '#94a3b8' }}>
-            Secure AI Workspace
-          </p>
-
-          <p style={{ color: '#64748b', fontSize: '14px' }}>
-            RAG & AI Agent Platform
+        <div style={{ textAlign: 'center', marginBottom: '22px' }}>
+          <div
+            style={{
+              width: '54px',
+              height: '54px',
+              margin: '0 auto 14px',
+              borderRadius: '14px',
+              background: 'linear-gradient(135deg, rgba(0, 123, 255, 0.25), rgba(0, 212, 255, 0.2))',
+              border: '1px solid rgba(0, 212, 255, 0.45)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--accent-cyan)',
+            }}
+          >
+            <Shield size={28} />
+          </div>
+          <h1 style={{ margin: '0 0 6px', fontSize: '24px' }}>RAG Shield</h1>
+          <p style={{ margin: 0, color: 'var(--accent-cyan)', fontSize: '13px', fontWeight: 500 }}>
+            {appConfig.appTagline}
           </p>
         </div>
 
-        <form onSubmit={handleLogin}>
-          <label
-            style={{
-              display: 'block',
-              marginBottom: '10px',
-              fontSize: '14px',
-            }}
+        <div className="mode-tabs" style={{ display: 'flex', marginBottom: '18px' }}>
+          <button
+            type="button"
+            className={`mode-tab ${authTab === 'login' ? 'active' : ''}`}
+            style={{ flex: 1 }}
+            onClick={() => { setAuthTab('login'); setError(''); }}
           >
-            Workspace Access Key
-          </label>
+            Sign In
+          </button>
+          <button
+            type="button"
+            className={`mode-tab ${authTab === 'register' ? 'active' : ''}`}
+            style={{ flex: 1 }}
+            onClick={() => { setAuthTab('register'); setError(''); }}
+          >
+            Create Account
+          </button>
+          <button
+            type="button"
+            className={`mode-tab ${authTab === 'key' ? 'active' : ''}`}
+            style={{ flex: 1 }}
+            onClick={() => { setAuthTab('key'); setError(''); }}
+          >
+            Access Key
+          </button>
+        </div>
 
-          <div style={{ position: 'relative' }}>
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={accessKey}
-              onChange={(event) =>
-                setAccessKey(event.target.value)
-              }
-              placeholder="Enter your access key"
-              autoComplete="current-password"
-              required
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '14px 45px 14px 14px',
-                background: '#080e1c',
-                border: '1px solid #334155',
-                borderRadius: '10px',
-                color: '#ffffff',
-                outline: 'none',
-              }}
-            />
-
-            <button
-              type="button"
-              aria-label={
-                showPassword
-                  ? 'Hide access key'
-                  : 'Show access key'
-              }
-              onClick={() =>
-                setShowPassword((prev) => !prev)
-              }
-              style={{
-                position: 'absolute',
-                right: '12px',
-                top: '12px',
-                border: 'none',
-                background: 'transparent',
-                color: '#94a3b8',
-                cursor: 'pointer',
-              }}
-            >
-              {showPassword ? (
-                <EyeOff size={20} />
-              ) : (
-                <Eye size={20} />
-              )}
-            </button>
-          </div>
-
-          {error && (
-            <p
-              role="alert"
-              style={{
-                color: '#f87171',
-                fontSize: '14px',
-                marginTop: '12px',
-              }}
-            >
-              {error}
-            </p>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {authTab === 'register' && (
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', marginBottom: '5px', color: 'var(--text-secondary)' }}>
+                Full Name
+              </label>
+              <input
+                type="text"
+                className="input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Jane Doe"
+                required
+              />
+            </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              width: '100%',
-              marginTop: '22px',
-              padding: '14px',
-              background: '#6366f1',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '10px',
-              fontWeight: '600',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              opacity: loading ? 0.7 : 1,
-            }}
-          >
-            {loading ? 'Verifying...' : 'Access Workspace'}
+          {(authTab === 'login' || authTab === 'register') && (
+            <>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', marginBottom: '5px', color: 'var(--text-secondary)' }}>
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  className="input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="analyst@organization.org"
+                  required
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', marginBottom: '5px', color: 'var(--text-secondary)' }}>
+                  Password
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showSecret ? 'text' : 'password'}
+                    className="input"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    required
+                    style={{ paddingRight: '40px' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowSecret((p) => !p)}
+                    style={{
+                      position: 'absolute',
+                      right: '10px',
+                      top: '9px',
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showSecret ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {authTab === 'key' && (
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', marginBottom: '5px', color: 'var(--text-secondary)' }}>
+                Workspace Access Key
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showSecret ? 'text' : 'password'}
+                  className="input"
+                  value={accessKey}
+                  onChange={(e) => setAccessKey(e.target.value)}
+                  placeholder="Enter workspace access key"
+                  required
+                  style={{ paddingRight: '40px' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSecret((p) => !p)}
+                  style={{
+                    position: 'absolute',
+                    right: '10px',
+                    top: '9px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {showSecret ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <div className="alert alert-danger" style={{ marginBottom: 0, padding: '10px 12px' }}>
+              {error}
+            </div>
+          )}
+
+          <button type="submit" className="btn btn-lime" disabled={loading} style={{ marginTop: '6px', width: '100%' }}>
+            {authTab === 'register' ? <UserPlus size={16} /> : <KeyRound size={16} />}
+            {loading
+              ? 'Authenticating...'
+              : authTab === 'register'
+                ? 'Create Secure Workspace'
+                : 'Enter RAG Shield'}
           </button>
         </form>
-
-        <p
-          style={{
-            textAlign: 'center',
-            color: '#64748b',
-            fontSize: '12px',
-            marginTop: '24px',
-          }}
-        >
-          Authorized team members only
-        </p>
       </div>
     </div>
   );
 }
 
-// Authentication wrapper
 export default function App() {
-  const [authenticated, setAuthenticated] = useState(false);
+  const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
     let active = true;
+    const saved = sessionStorage.getItem(ACCESS_KEY_STORAGE);
+    if (!saved) {
+      setChecking(false);
+      return undefined;
+    }
 
-    const verifySession = async () => {
-      const savedKey = sessionStorage.getItem(
-        ACCESS_KEY_STORAGE
-      );
-
-      try {
-        if (savedKey) {
-          await api.verifyAccessKey(savedKey);
-
-          if (active) {
-            setAuthenticated(true);
-          }
-        }
-      } catch {
-        if (active) {
-          sessionStorage.removeItem(ACCESS_KEY_STORAGE);
-          setAuthenticated(false);
-        }
-      } finally {
-        if (active) {
-          setChecking(false);
-        }
-      }
-    };
-
-    verifySession();
+    api
+      .verifyAccessKey(saved)
+      .then((res) => {
+        if (active) setUser(res.user || { id: 'workspace-admin', name: 'Workspace User' });
+      })
+      .catch(() => {
+        sessionStorage.removeItem(ACCESS_KEY_STORAGE);
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setChecking(false);
+      });
 
     return () => {
       active = false;
@@ -245,120 +273,58 @@ export default function App() {
 
   const handleLogout = () => {
     sessionStorage.removeItem(ACCESS_KEY_STORAGE);
-    setAuthenticated(false);
+    setUser(null);
   };
 
   if (checking) {
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: '#080e1c',
-          color: '#ffffff',
-        }}
-      >
-        Verifying workspace access...
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        Loading RAG Shield...
       </div>
     );
   }
 
-  if (!authenticated) {
-    return (
-      <LoginPage
-        onLogin={() => setAuthenticated(true)}
-      />
-    );
+  if (!user) {
+    return <AuthScreen onAuthenticated={(u) => setUser(u)} />;
   }
 
-  return <Workspace onLogout={handleLogout} />;
+  return <Workspace user={user} onLogout={handleLogout} />;
 }
 
-// Existing application workspace
-function Workspace({ onLogout }) {
+function Workspace({ user, onLogout }) {
   const location = useLocation();
-
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  const [theme, setTheme] = useState(
-    () =>
-      localStorage.getItem('nexorix_theme') ||
-      appConfig.defaultTheme
-  );
-
-  const [health, setHealth] = useState(null);
   const [toasts, setToasts] = useState([]);
 
-  useEffect(() => {
-    document.documentElement.setAttribute(
-      'data-theme',
-      theme
-    );
-
-    localStorage.setItem('nexorix_theme', theme);
-  }, [theme]);
+  // Shared user-controlled document selection state across Verification Results, Library, and AI Chat
+  const [selectedDocIds, setSelectedDocIds] = useState([]);
+  const [acknowledgedRiskWarning, setAcknowledgedRiskWarning] = useState(false);
+  const [preferredLanguage, setPreferredLanguage] = useState(
+    user?.preferences?.preferredLanguage || 'auto'
+  );
 
   const addToast = useCallback((message, type = 'info') => {
-    const id = `${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2, 7)}`;
-
-    setToasts((prev) => [
-      ...prev,
-      { id, message, type },
-    ]);
-
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => {
-      setToasts((prev) =>
-        prev.filter((toast) => toast.id !== id)
-      );
+      setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
   }, []);
 
   const dismissToast = (id) => {
-    setToasts((prev) =>
-      prev.filter((toast) => toast.id !== id)
-    );
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   };
-
-  const fetchHealth = useCallback(async () => {
-    try {
-      const data = await api.getHealth();
-      setHealth(data);
-    } catch {
-      setHealth({
-        status: 'offline',
-        database: { connected: false },
-        gemini: { configured: false },
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchHealth();
-  }, [fetchHealth]);
 
   const currentNav =
-    appConfig.navItems.find(
-      (item) => item.path === location.pathname
-    ) || appConfig.navItems[0];
-
-  const toggleTheme = () => {
-    setTheme((prev) =>
-      prev === 'dark' ? 'light' : 'dark'
-    );
-  };
+    appConfig.navItems.find((item) => item.path === location.pathname) ||
+    appConfig.navItems[0];
 
   return (
     <div className="app-shell">
       <Sidebar
         collapsed={collapsed}
-        onToggleCollapse={() =>
-          setCollapsed((prev) => !prev)
-        }
+        onToggleCollapse={() => setCollapsed((prev) => !prev)}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
@@ -366,104 +332,78 @@ function Workspace({ onLogout }) {
       <div className="main-area">
         <Navbar
           pageTitle={currentNav.label}
-          theme={theme}
-          onToggleTheme={toggleTheme}
+          user={user}
+          onLogout={onLogout}
           onOpenMobileMenu={() => setMobileOpen(true)}
-          health={health}
-          onRefreshHealth={fetchHealth}
         />
-
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            padding: '10px 24px',
-          }}
-        >
-          <button
-            type="button"
-            onClick={onLogout}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '8px 14px',
-              border: '1px solid #ef4444',
-              borderRadius: '8px',
-              background: 'transparent',
-              color: '#ef4444',
-              cursor: 'pointer',
-            }}
-          >
-            <LogOut size={16} />
-            Logout
-          </button>
-        </div>
 
         <main className="page-content">
           <Routes>
+            <Route path="/" element={<Dashboard addToast={addToast} />} />
+            <Route path="/upload" element={<DocumentUpload addToast={addToast} />} />
             <Route
-              path="/"
-              element={<Dashboard addToast={addToast} />}
+              path="/verification"
+              element={
+                <VerificationResults
+                  selectedDocIds={selectedDocIds}
+                  setSelectedDocIds={setSelectedDocIds}
+                  acknowledgedRiskWarning={acknowledgedRiskWarning}
+                  setAcknowledgedRiskWarning={setAcknowledgedRiskWarning}
+                  addToast={addToast}
+                />
+              }
             />
-
             <Route
               path="/chat"
-              element={<Chat addToast={addToast} />}
-            />
-
-            <Route
-              path="/knowledge-base"
               element={
-                <KnowledgeBase addToast={addToast} />
+                <Chat
+                  selectedDocIds={selectedDocIds}
+                  setSelectedDocIds={setSelectedDocIds}
+                  acknowledgedRiskWarning={acknowledgedRiskWarning}
+                  setAcknowledgedRiskWarning={setAcknowledgedRiskWarning}
+                  defaultLanguage={preferredLanguage}
+                  addToast={addToast}
+                />
               }
             />
-
             <Route
-              path="/agents"
-              element={<Agents addToast={addToast} />}
-            />
-
-            <Route
-              path="/tasks"
-              element={<Tasks addToast={addToast} />}
-            />
-
-            <Route
-              path="/logs"
+              path="/library"
               element={
-                <ExecutionLogs addToast={addToast} />
+                <DocumentLibrary
+                  setSelectedDocIds={setSelectedDocIds}
+                  addToast={addToast}
+                />
               }
             />
-
+            <Route
+              path="/evaluation"
+              element={<EvaluationDashboard addToast={addToast} />}
+            />
             <Route
               path="/settings"
-              element={<Settings addToast={addToast} />}
+              element={
+                <Settings
+                  user={user}
+                  preferredLanguage={preferredLanguage}
+                  setPreferredLanguage={setPreferredLanguage}
+                  addToast={addToast}
+                />
+              }
             />
           </Routes>
         </main>
       </div>
 
       {toasts.length > 0 && (
-        <div
-          className="toast-container"
-          aria-live="polite"
-        >
+        <div className="toast-container" aria-live="polite">
           {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`toast ${toast.type}`}
-            >
+            <div key={toast.id} className={`toast ${toast.type}`}>
               <span>{toast.message}</span>
-
               <button
                 type="button"
                 className="btn-icon"
                 onClick={() => dismissToast(toast.id)}
-                style={{
-                  padding: '2px',
-                  border: 'none',
-                }}
+                style={{ padding: '2px', border: 'none' }}
                 aria-label="Dismiss notification"
               >
                 <X size={14} />

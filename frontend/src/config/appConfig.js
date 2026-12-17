@@ -1,53 +1,57 @@
-/**
- * Central Frontend Configuration for Hackathon Customization.
- * Modify appName, domainLabel, navItems, and examplePrompts here
- * to rebrand or adapt the UI to any domain without touching page logic.
- */
 export const appConfig = {
-  appName: 'Nexorix AI Engine',
-  appShortName: 'Nexorix',
-  appTagline: 'RAG & AI Agent Platform',
-  domainLabel: 'Domain-Independent Core',
+  appName: 'RAG Shield',
+  appShortName: 'RAG Shield',
+  appTagline: 'Trusted Documents. Verified Evidence. Reliable AI Answers.',
+  domainLabel: 'PS 2.2 • Poisoning Defense',
   defaultTheme: 'dark',
   navItems: [
     { path: '/', label: 'Dashboard', icon: 'LayoutDashboard' },
-    { path: '/chat', label: 'AI Assistant', icon: 'MessageSquare' },
-    { path: '/knowledge-base', label: 'Knowledge Base', icon: 'Database' },
-    { path: '/agents', label: 'AI Agents', icon: 'Bot' },
-    { path: '/tasks', label: 'Tasks', icon: 'CheckSquare' },
-    { path: '/logs', label: 'Execution Logs', icon: 'Activity' },
+    { path: '/upload', label: 'Document Upload', icon: 'UploadCloud' },
+    { path: '/verification', label: 'Verification Results', icon: 'ShieldCheck' },
+    { path: '/chat', label: 'AI Chat', icon: 'MessageSquare' },
+    { path: '/library', label: 'Document Library', icon: 'FolderLock' },
+    { path: '/evaluation', label: 'Evaluation', icon: 'BarChart3' },
     { path: '/settings', label: 'Settings', icon: 'Settings' },
+  ],
+  supportedLanguages: [
+    { code: 'auto', label: 'Auto-Detect' },
+    { code: 'en', label: 'English' },
+    { code: 'ta', label: 'Tamil (தமிழ்)' },
+    { code: 'hi', label: 'Hindi (हिन्दी)' },
+    { code: 'te', label: 'Telugu (తెలుగు)' },
+    { code: 'ml', label: 'Malayalam (മലയാളം)' },
+    { code: 'kn', label: 'Kannada (ಕನ್ನಡ)' },
   ],
   chatModes: [
     {
-      id: 'general',
-      label: 'General AI',
-      description: 'Direct Gemini LLM conversation without document retrieval',
-    },
-    {
       id: 'rag',
-      label: 'RAG Mode',
-      description: 'Semantic search over uploaded knowledge base with citations',
+      label: 'Verified RAG',
+      description: 'Evidence-grounded Q&A over selected documents with page citations',
     },
     {
       id: 'agent',
-      label: 'AI Agent Mode',
-      description: 'Autonomous Gemini function calling with tool execution & approval gates',
+      label: 'AI Agent',
+      description: 'Multi-step verification & analysis assistant with approval gates',
+    },
+    {
+      id: 'general',
+      label: 'General AI',
+      description: 'Direct assistant conversation without document retrieval',
     },
   ],
   quickPrompts: {
-    general: [
-      'Explain how Retrieval-Augmented Generation reduces hallucinations.',
-      'Suggest a hackathon pitch structure for an AI operations platform.',
-    ],
     rag: [
-      'What is the annual leave policy?',
-      'What are the expense reimbursement limits and submission deadlines?',
-      'Who is eligible for fully remote work?',
+      'What is the minimum attendance requirement?',
+      'Are there any conflicting values or modified rules across the selected documents?',
+      'Summarize the eligibility criteria with page numbers.',
     ],
     agent: [
-      'Find the leave policy, summarize it and create a follow-up task.',
-      'Calculate the annual leave accrued over 8 months at 1.5 days per month and generate a report.',
+      'Search the selected documents for key thresholds and generate an audit summary.',
+      'Find conflicting clauses across the documents and create a review task.',
+    ],
+    general: [
+      'How does RAG Shield detect knowledge base poisoning?',
+      'Explain why fingerprint mismatches alone do not prove tampering.',
     ],
   },
 };

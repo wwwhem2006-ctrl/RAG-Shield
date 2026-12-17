@@ -1,13 +1,13 @@
 import { DocumentModel } from '../models/Document.js';
 import { DocumentChunk } from '../models/DocumentChunk.js';
 import { Conversation } from '../models/Conversation.js';
-import { ExecutionLog } from '../models/ExecutionLog.js';
-import { Task } from '../models/Task.js';
+import { TrustedReference } from '../models/TrustedReference.js';
+import { EvaluationRun } from '../models/EvaluationRun.js';
 import { getDbStatus, isDbConnected } from '../config/db.js';
 import { getGeminiStatus } from '../config/gemini.js';
 import { domainConfig } from '../config/domain.js';
-import { listRegisteredTools } from '../tools/toolRegistry.js';
 
+// Internal operations-only health endpoint (not surfaced in UI)
 export const getHealth = (_req, res) => {
   const db = getDbStatus();
   const gemini = getGeminiStatus();
@@ -19,119 +19,100 @@ export const getHealth = (_req, res) => {
     domain: domainConfig.domainName,
     timestamp: new Date().toISOString(),
     database: db,
-    gemini,
+    gemini: {
+      configured: gemini.configured,
+      model: gemini.model,
+      embeddingModel: gemini.embeddingModel,
+      embeddingDimension: gemini.embeddingDimension,
+    },
   });
 };
 
-export const getDashboardStats = async (_req, res, next) => {
+export const getDashboardStats = async (req, res, next) => {
   try {
-    const db = getDbStatus();
-    const gemini = getGeminiStatus();
+    const ownerId = req.user?.id || 'workspace-admin';
 
     if (!isDbConnected()) {
       return res.status(200).json({
         success: true,
         stats: {
           totalDocuments: 0,
-          indexedDocuments: 0,
+          verifiedDocuments: 0,
+          unverifiedDocuments: 0,
+          suspiciousDocuments: 0,
+          pendingDocuments: 0,
           totalChunks: 0,
           totalConversations: 0,
-          totalAgentExecutions: 0,
-          completedTasks: 0,
-          pendingTasks: 0,
+          trustedReferencesCount: 0,
         },
-        recentActivities: [],
-        connectionStatus: {
-          database: db,
-          gemini,
-        },
+        recentDocuments: [],
+        recentConversations: [],
+        latestEvaluation: null,
       });
     }
 
+    const baseDocFilter = { ownerId, isEvaluation: { $ne: true } };
+
     const [
       totalDocuments,
-      indexedDocuments,
+      verifiedDocuments,
+      unverifiedDocuments,
+      suspiciousDocuments,
+      pendingDocuments,
       totalChunks,
       totalConversations,
-      totalAgentExecutions,
-      completedTasks,
-      pendingTasks,
-      recentDocs,
-      recentLogs,
-      recentTasks,
+      trustedReferencesCount,
+      recentDocuments,
+      recentConversations,
+      latestEvaluation,
     ] = await Promise.all([
-      DocumentModel.countDocuments(),
-      DocumentModel.countDocuments({ status: 'indexed' }),
-      DocumentChunk.countDocuments(),
-      Conversation.countDocuments(),
-      ExecutionLog.countDocuments(),
-      Task.countDocuments({ status: 'completed' }),
-      Task.countDocuments({ status: { $in: ['pending', 'in-progress'] } }),
-      DocumentModel.find()
+      DocumentModel.countDocuments(baseDocFilter),
+      DocumentModel.countDocuments({ ...baseDocFilter, classification: 'verified' }),
+      DocumentModel.countDocuments({ ...baseDocFilter, classification: 'unverified' }),
+      DocumentModel.countDocuments({ ...baseDocFilter, classification: 'suspicious' }),
+      DocumentModel.countDocuments({ ...baseDocFilter, classification: 'pending' }),
+      DocumentChunk.countDocuments({ ownerId, isEvaluation: { $ne: true } }),
+      Conversation.countDocuments({ ownerId, isEvaluation: { $ne: true } }),
+      TrustedReference.countDocuments({ isEvaluation: { $ne: true } }),
+      DocumentModel.find(baseDocFilter)
         .sort({ createdAt: -1 })
-        .limit(5)
-        .select('originalName status chunkCount createdAt')
+        .limit(6)
+        .select('originalName fileSize pageCount classification verificationSummary createdAt')
         .lean(),
-      ExecutionLog.find()
-        .sort({ createdAt: -1 })
+      Conversation.find({ ownerId, isEvaluation: { $ne: true } })
+        .sort({ updatedAt: -1 })
         .limit(5)
-        .select('agentName userRequest status durationMs createdAt')
+        .select('title mode language selectedDocumentIds messages updatedAt')
         .lean(),
-      Task.find()
+      EvaluationRun.findOne({ ownerId })
         .sort({ createdAt: -1 })
-        .limit(5)
-        .select('title status priority createdAt')
+        .select('runName mode baselineMetrics ragShieldMetrics verificationMetrics createdAt')
         .lean(),
     ]);
-
-    const recentActivities = [
-      ...recentDocs.map((doc) => ({
-        id: `doc-${doc._id}`,
-        type: 'document',
-        title: `Document "${doc.originalName}" (${doc.status})`,
-        detail: `${doc.chunkCount || 0} chunks indexed`,
-        status: doc.status,
-        timestamp: doc.createdAt,
-      })),
-      ...recentLogs.map((log) => ({
-        id: `agent-${log._id}`,
-        type: 'agent',
-        title: `${log.agentName} execution`,
-        detail:
-          log.userRequest.length > 80
-            ? `${log.userRequest.slice(0, 80)}...`
-            : log.userRequest,
-        status: log.status,
-        timestamp: log.createdAt,
-      })),
-      ...recentTasks.map((task) => ({
-        id: `task-${task._id}`,
-        type: 'task',
-        title: `Task: ${task.title}`,
-        detail: `Priority: ${task.priority}`,
-        status: task.status,
-        timestamp: task.createdAt,
-      })),
-    ]
-      .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
-      .slice(0, 10);
 
     return res.status(200).json({
       success: true,
       stats: {
         totalDocuments,
-        indexedDocuments,
+        verifiedDocuments,
+        unverifiedDocuments,
+        suspiciousDocuments,
+        pendingDocuments,
         totalChunks,
         totalConversations,
-        totalAgentExecutions,
-        completedTasks,
-        pendingTasks,
+        trustedReferencesCount,
       },
-      recentActivities,
-      connectionStatus: {
-        database: db,
-        gemini,
-      },
+      recentDocuments,
+      recentConversations: recentConversations.map((c) => ({
+        _id: c._id,
+        title: c.title,
+        mode: c.mode,
+        language: c.language,
+        messageCount: c.messages?.length || 0,
+        selectedDocsCount: c.selectedDocumentIds?.length || 0,
+        updatedAt: c.updatedAt,
+      })),
+      latestEvaluation: latestEvaluation || null,
     });
   } catch (error) {
     return next(error);
@@ -145,26 +126,12 @@ export const getSettingsOverview = (_req, res) => {
       application: {
         appName: domainConfig.appName,
         appTagline: domainConfig.appTagline,
+        problemStatementId: domainConfig.problemStatementId,
+        problemStatement: domainConfig.problemStatement,
         domainName: domainConfig.domainName,
         description: domainConfig.description,
       },
-      ai: getGeminiStatus(),
-      retrieval: {
-        chunkSize: domainConfig.ragDefaults.chunkSize,
-        chunkOverlap: domainConfig.ragDefaults.chunkOverlap,
-        topK: domainConfig.ragDefaults.topK,
-        vectorIndexName: domainConfig.ragDefaults.vectorIndexName,
-        minSimilarityScore: domainConfig.ragDefaults.minSimilarityScore,
-      },
-      agent: {
-        maxSteps: domainConfig.agentDefaults.maxSteps,
-        registeredTools: listRegisteredTools().map((t) => ({
-          name: t.name,
-          description: t.description,
-          requiresApproval: t.requiresApproval,
-        })),
-      },
-      database: getDbStatus(),
+      supportedLanguages: domainConfig.supportedLanguages,
       examplePrompts: domainConfig.examplePrompts,
     },
   });

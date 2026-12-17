@@ -7,7 +7,8 @@ const VALID_PRIORITIES = new Set(['low', 'medium', 'high']);
 
 export const listTasks = async (req, res, next) => {
   try {
-    const filter = {};
+    const ownerId = req.user?.id || 'workspace-admin';
+    const filter = { ownerId };
     if (req.query.status && VALID_STATUSES.has(req.query.status)) {
       filter.status = req.query.status;
     }
@@ -69,7 +70,8 @@ export const updateTask = async (req, res, next) => {
       throw new AppError('No valid fields provided to update.', 400);
     }
 
-    const task = await Task.findByIdAndUpdate(id, updates, {
+    const ownerId = req.user?.id || 'workspace-admin';
+    const task = await Task.findOneAndUpdate({ _id: id, ownerId }, updates, {
       returnDocument: 'after',
       runValidators: true,
     });

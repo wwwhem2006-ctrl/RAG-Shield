@@ -1,232 +1,159 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  Bot,
-  Cpu,
-  Database,
-  Loader2,
-  Sliders,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Eraser, Globe, Shield, Sliders, UserCheck } from 'lucide-react';
+import { appConfig } from '../config/appConfig';
 import { api } from '../services/api';
 
-const ConfigRow = ({ label, value }) => (
-  <div
-    style={{
-      display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      padding: '9px 0',
-      borderBottom: '1px solid var(--border-subtle)',
-      gap: '12px',
-    }}
-  >
-    <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
-    <span className="mono" style={{ fontWeight: 500, textAlign: 'right' }}>
-      {value ?? '—'}
-    </span>
-  </div>
-);
-
-export function Settings({ addToast }) {
-  const [settings, setSettings] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const loadSettings = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.getSettings();
-      setSettings(res.settings);
-    } catch (err) {
-      setError(err.message);
-      addToast(err.message, 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [addToast]);
+export function Settings({
+  user,
+  preferredLanguage,
+  setPreferredLanguage,
+  addToast,
+}) {
+  const [allowExternal, setAllowExternal] = useState(
+    Boolean(user?.preferences?.allowExternalSourceDiscovery)
+  );
+  const [includeUnverified, setIncludeUnverified] = useState(
+    Boolean(user?.preferences?.includeUnverifiedByDefault)
+  );
+  const [includeSuspicious, setIncludeSuspicious] = useState(
+    Boolean(user?.preferences?.includeSuspiciousByDefault)
+  );
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    loadSettings();
-  }, [loadSettings]);
+    api
+      .getProfile()
+      .then((res) => {
+        if (res.user?.preferences) {
+          setPreferredLanguage(res.user.preferences.preferredLanguage || 'auto');
+          setAllowExternal(Boolean(res.user.preferences.allowExternalSourceDiscovery));
+          setIncludeUnverified(Boolean(res.user.preferences.includeUnverifiedByDefault));
+          setIncludeSuspicious(Boolean(res.user.preferences.includeSuspiciousByDefault));
+        }
+      })
+      .catch(() => {});
+  }, [setPreferredLanguage]);
 
-  if (loading && !settings) {
-    return (
-      <div className="empty-state">
-        <Loader2 size={24} className="spin" />
-        <span>Loading runtime configuration...</span>
-      </div>
-    );
-  }
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await api.updatePreferences({
+        preferredLanguage,
+        allowExternalSourceDiscovery: allowExternal,
+        includeUnverifiedByDefault: includeUnverified,
+        includeSuspiciousByDefault: includeSuspicious,
+      });
+      addToast('Preferences saved.', 'success');
+    } catch (err) {
+      addToast(err.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearConversations = async () => {
+    try {
+      await api.clearAllConversations();
+      addToast('All conversation history cleared.', 'success');
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
 
   return (
-    <div>
-      {error && (
-        <div className="alert alert-danger">
-          <AlertCircle size={18} style={{ flexShrink: 0 }} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      <div className="alert alert-info">
-        <Sliders size={18} style={{ flexShrink: 0 }} />
-        <span>
-          Secret credentials (such as <code>GEMINI_API_KEY</code> and{' '}
-          <code>MONGODB_URI</code>) are stored strictly in{' '}
-          <code>backend/.env</code> and are never exposed to the browser.
-        </span>
-      </div>
-
-      <div className="grid-2">
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">
-              <Cpu size={17} style={{ color: 'var(--accent-blue)' }} />
-              Application & Domain
-            </h3>
-          </div>
-          <ConfigRow
-            label="Application Name"
-            value={settings?.application?.appName}
-          />
-          <ConfigRow
-            label="Active Domain"
-            value={settings?.application?.domainName}
-          />
-          <ConfigRow
-            label="Tagline"
-            value={settings?.application?.appTagline}
-          />
-          <div style={{ marginTop: '12px', color: 'var(--text-secondary)', fontSize: '13px' }}>
-            {settings?.application?.description}
-          </div>
+    <div className="grid-2">
+      <form className="card" onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="card-header" style={{ marginBottom: 0 }}>
+          <h3 className="card-title">
+            <Globe size={17} style={{ color: 'var(--accent-cyan)' }} />
+            Language &amp; Conversation Preferences
+          </h3>
         </div>
 
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">
-              <Bot size={17} style={{ color: 'var(--accent-purple)' }} />
-              Google Gemini Configuration
-            </h3>
-            <span
-              className={`badge ${
-                settings?.ai?.configured ? 'badge-success' : 'badge-warning'
-              }`}
-            >
-              {settings?.ai?.configured ? 'API Key Configured' : 'API Key Missing'}
-            </span>
-          </div>
-          <ConfigRow label="Chat / Agent Model" value={settings?.ai?.model} />
-          <ConfigRow
-            label="Embedding Model"
-            value={settings?.ai?.embeddingModel}
-          />
-          <ConfigRow
-            label="Embedding Dimension"
-            value={settings?.ai?.embeddingDimension}
-          />
-          <ConfigRow
-            label="Supported Dimensions"
-            value={settings?.ai?.supportedDimensions?.join(', ')}
-          />
+        <div>
+          <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+            Default AI Chat Language
+          </label>
+          <select
+            className="select"
+            value={preferredLanguage}
+            onChange={(e) => setPreferredLanguage(e.target.value)}
+          >
+            {appConfig.supportedLanguages.map((lang) => (
+              <option key={lang.code} value={lang.code}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">
-              <Database size={17} style={{ color: 'var(--accent-blue)' }} />
-              RAG Retrieval & Vector Store
-            </h3>
-            <span
-              className={`badge ${
-                settings?.database?.connected
-                  ? 'badge-success'
-                  : 'badge-warning'
-              }`}
-            >
-              {settings?.database?.connected ? 'Connected' : 'Disconnected'}
-            </span>
-          </div>
-          <ConfigRow
-            label="Vector Index Name"
-            value={settings?.retrieval?.vectorIndexName}
-          />
-          <ConfigRow
-            label="Chunk Size (chars)"
-            value={settings?.retrieval?.chunkSize}
-          />
-          <ConfigRow
-            label="Chunk Overlap (chars)"
-            value={settings?.retrieval?.chunkOverlap}
-          />
-          <ConfigRow
-            label="Top-K Chunks"
-            value={settings?.retrieval?.topK}
-          />
-          <ConfigRow
-            label="Min Similarity Score"
-            value={settings?.retrieval?.minSimilarityScore}
-          />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
+            <input
+              type="checkbox"
+              checked={allowExternal}
+              onChange={(e) => setAllowExternal(e.target.checked)}
+            />
+            Allow external official portal search by default (metadata title/publisher only)
+          </label>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
+            <input
+              type="checkbox"
+              checked={includeUnverified}
+              onChange={(e) => setIncludeUnverified(e.target.checked)}
+            />
+            Pre-select Unverified documents when opening chat (requires warning acknowledgement)
+          </label>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
+            <input
+              type="checkbox"
+              checked={includeSuspicious}
+              onChange={(e) => setIncludeSuspicious(e.target.checked)}
+            />
+            Pre-select Suspicious documents when opening chat (requires warning acknowledgement)
+          </label>
         </div>
 
-        <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">
-              <Sliders size={17} style={{ color: 'var(--accent-purple)' }} />
-              Agent Execution Limits & Tools
-            </h3>
+        <button type="submit" className="btn btn-lime" disabled={saving} style={{ alignSelf: 'flex-start' }}>
+          <Sliders size={15} />
+          {saving ? 'Saving...' : 'Save Preferences'}
+        </button>
+      </form>
+
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="card-header" style={{ marginBottom: 0 }}>
+          <h3 className="card-title">
+            <Shield size={17} style={{ color: 'var(--accent-lime)' }} />
+            Privacy &amp; Account Controls
+          </h3>
+        </div>
+
+        <div style={{ padding: '12px', borderRadius: '10px', background: '#07131f', border: '1px solid var(--border-subtle)', fontSize: '13px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, marginBottom: '4px' }}>
+            <UserCheck size={15} style={{ color: 'var(--accent-cyan)' }} />
+            Signed-In Workspace Profile
           </div>
-          <ConfigRow
-            label="Max Tool Iterations"
-            value={settings?.agent?.maxSteps}
-          />
-          <div style={{ marginTop: '12px' }}>
-            <div
-              style={{
-                fontSize: '12px',
-                fontWeight: 600,
-                color: 'var(--text-secondary)',
-                marginBottom: '8px',
-              }}
-            >
-              Registered Tools
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {settings?.agent?.registeredTools?.map((tool) => (
-                <div
-                  key={tool.name}
-                  style={{
-                    padding: '8px 10px',
-                    borderRadius: '8px',
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-subtle)',
-                    fontSize: '12px',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <span className="mono">{tool.name}</span>
-                    <span
-                      className={`badge ${
-                        tool.requiresApproval ? 'badge-warning' : 'badge-neutral'
-                      }`}
-                    >
-                      {tool.requiresApproval ? 'Approval Gated' : 'Auto'}
-                    </span>
-                  </div>
-                  <div style={{ color: 'var(--text-secondary)', marginTop: '2px' }}>
-                    {tool.description}
-                  </div>
-                </div>
-              ))}
-            </div>
+          <div style={{ color: 'var(--text-secondary)' }}>
+            {user?.name || 'Workspace User'} ({user?.email || 'Protected session'})
           </div>
         </div>
+
+        <div style={{ padding: '12px', borderRadius: '10px', background: '#07131f', border: '1px solid var(--border-subtle)', fontSize: '13px', color: 'var(--text-secondary)' }}>
+          Uploaded document content is strictly isolated per user account and is never transmitted to external web search services without your explicit consent.
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-danger"
+          onClick={handleClearConversations}
+          style={{ alignSelf: 'flex-start' }}
+        >
+          <Eraser size={15} />
+          Clear All Conversation History
+        </button>
       </div>
     </div>
   );

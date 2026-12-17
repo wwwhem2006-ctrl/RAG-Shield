@@ -127,6 +127,7 @@ export const taskTool = {
     }
 
     const task = await Task.create({
+      ownerId: context.ownerId || 'workspace-admin',
       title: args.title,
       description: args.description || '',
       priority: args.priority || 'medium',

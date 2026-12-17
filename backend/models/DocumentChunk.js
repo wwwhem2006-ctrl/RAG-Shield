@@ -2,6 +2,12 @@ import mongoose from 'mongoose';
 
 const documentChunkSchema = new mongoose.Schema(
   {
+    ownerId: {
+      type: String,
+      required: true,
+      index: true,
+      default: 'workspace-admin',
+    },
     documentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Document',
@@ -24,6 +30,16 @@ const documentChunkSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    originalPassage: {
+      type: String,
+      default: '',
+    },
+    verificationStatus: {
+      type: String,
+      enum: ['pending', 'verified', 'unverified', 'suspicious'],
+      default: 'pending',
+      index: true,
+    },
     charCount: {
       type: Number,
       required: true,
@@ -40,12 +56,18 @@ const documentChunkSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    isEvaluation: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
   },
   {
     timestamps: true,
   }
 );
 
-documentChunkSchema.index({ documentId: 1, chunkIndex: 1 });
+documentChunkSchema.index({ ownerId: 1, documentId: 1, chunkIndex: 1 });
+documentChunkSchema.index({ ownerId: 1, verificationStatus: 1 });
 
 export const DocumentChunk = mongoose.model('DocumentChunk', documentChunkSchema);

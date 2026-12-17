@@ -6,8 +6,14 @@ const sourceReferenceSchema = new mongoose.Schema(
     documentName: { type: String, required: true },
     chunkIndex: { type: Number, required: true },
     pageNumber: { type: Number, default: null },
+    verificationStatus: {
+      type: String,
+      enum: ['pending', 'verified', 'unverified', 'suspicious'],
+      default: 'unverified',
+    },
     score: { type: Number, default: null },
     excerpt: { type: String, default: '' },
+    originalPassage: { type: String, default: '' },
   },
   { _id: false }
 );
@@ -26,7 +32,11 @@ const messageSchema = new mongoose.Schema(
     mode: {
       type: String,
       enum: ['general', 'rag', 'agent'],
-      default: 'general',
+      default: 'rag',
+    },
+    language: {
+      type: String,
+      default: 'en',
     },
     sources: {
       type: [sourceReferenceSchema],
@@ -55,6 +65,12 @@ const messageSchema = new mongoose.Schema(
 
 const conversationSchema = new mongoose.Schema(
   {
+    ownerId: {
+      type: String,
+      required: true,
+      index: true,
+      default: 'workspace-admin',
+    },
     title: {
       type: String,
       required: true,
@@ -64,15 +80,32 @@ const conversationSchema = new mongoose.Schema(
     mode: {
       type: String,
       enum: ['general', 'rag', 'agent'],
-      default: 'general',
+      default: 'rag',
     },
     agentId: {
       type: String,
       default: null,
     },
+    selectedDocumentIds: {
+      type: [String],
+      default: [],
+    },
+    language: {
+      type: String,
+      default: 'auto',
+    },
+    acknowledgedRiskWarning: {
+      type: Boolean,
+      default: false,
+    },
     messages: {
       type: [messageSchema],
       default: [],
+    },
+    isEvaluation: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
   },
   {
@@ -80,6 +113,6 @@ const conversationSchema = new mongoose.Schema(
   }
 );
 
-conversationSchema.index({ updatedAt: -1 });
+conversationSchema.index({ ownerId: 1, updatedAt: -1 });
 
 export const Conversation = mongoose.model('Conversation', conversationSchema);
